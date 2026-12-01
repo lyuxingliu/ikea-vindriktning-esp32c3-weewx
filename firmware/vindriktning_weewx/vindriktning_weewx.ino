@@ -60,6 +60,7 @@ bool ledState = false;
 
 bool updateAvailable = false;
 String latestFirmwareVer = "";
+String latestFirmwareBinUrl = "";
 String updateCheckStatus = "尚未檢查";
 
 // Web OTA upload state
@@ -183,13 +184,33 @@ bool checkForFirmwareUpdate(String& outMsg) {
     tag = tag.substring(1);
   }
   latestFirmwareVer = tag;
+
+  // Locate browser_download_url for vindriktning_weewx.ino.bin (ignore merged.bin)
+  latestFirmwareBinUrl = "";
+  int searchPos = 0;
+  while (true) {
+    int urlKey = body.indexOf("\"browser_download_url\"", searchPos);
+    if (urlKey < 0) break;
+    int uq1 = body.indexOf('"', urlKey + 22);
+    int uq2 = (uq1 > 0) ? body.indexOf('"', uq1 + 1) : -1;
+    if (uq1 < 0 || uq2 < 0) break;
+    String candidateUrl = body.substring(uq1 + 1, uq2);
+    if (candidateUrl.startsWith(GITHUB_DOWNLOAD_PREFIX) &&
+        candidateUrl.endsWith("/vindriktning_weewx.ino.bin")) {
+      latestFirmwareBinUrl = candidateUrl;
+      break;
+    }
+    searchPos = uq2 + 1;
+  }
+
   updateAvailable = isVersionNewer(tag, FIRMWARE_VERSION);
   outMsg = updateAvailable
              ? (String("發現新版韌體 v") + tag)
              : (String("已是最新版本 (v") + FIRMWARE_VERSION + ")");
   updateCheckStatus = outMsg;
-  Serial.printf("[OTA] Version check: current=%s latest=%s updateAvailable=%d\n",
-                FIRMWARE_VERSION, latestFirmwareVer.c_str(), updateAvailable ? 1 : 0);
+  Serial.printf("[OTA] Version check: current=%s latest=%s updateAvailable=%d binUrl=%s\n",
+                FIRMWARE_VERSION, latestFirmwareVer.c_str(), updateAvailable ? 1 : 0,
+                latestFirmwareBinUrl.c_str());
   return true;
 }
 
@@ -588,6 +609,119 @@ void handleCheckUpdate() {
   sendJson(ok ? 200 : 502, resp);
 }
 
+void handleOtaGithub() {
+  if (!requireAuth(true)) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    sendJson(503, "{\"ok\":false,\"error\":\"Wi-Fi 尚未連線，無法從 GitHub 下載\"}");
+    return;
+  }
+
+  String checkMsg;
+  if (!checkForFirmwareUpdate(checkMsg)) {
+    sendJson(502, "{\"ok\":false,\"error\":\"" + Security::jsonEscape(checkMsg) + "\"}");
+    return;
+  }
+  if (!latestFirmwareBinUrl.startsWith(GITHUB_DOWNLOAD_PREFIX) ||
+      !latestFirmwareBinUrl.endsWith("/vindriktning_weewx.ino.bin")) {
+    sendJson(404, "{\"ok\":false,\"error\":\"GitHub Release 尚未提供 vindriktning_weewx.ino.bin 檔案\"}");
+    return;
+  }
+
+  Serial.printf("[OTA] One-click downloading: %s\n", latestFirmwareBinUrl.c_str());
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setUserAgent(String("VINDRIKTNING-ESP32C3/") + FIRMWARE_VERSION);
+
+  if (!http.begin(client, latestFirmwareBinUrl)) {
+    sendJson(502, "{\"ok\":false,\"error\":\"無法連線至 GitHub 下載伺服器\"}");
+    return;
+  }
+
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    sendJson(502, "{\"ok\":false,\"error\":\"下載失敗 (HTTP " + String(code) + ")\"}");
+    return;
+  }
+
+  int contentLen = http.getSize();
+  if (contentLen <= 0 || contentLen > 1966080) {
+    http.end();
+    sendJson(400, "{\"ok\":false,\"error\":\"遠端韌體檔案大小異常\"}");
+    return;
+  }
+
+  WiFiClient* stream = http.getStreamPtr();
+  uint8_t buf[1024];
+  size_t written = 0;
+  bool firstChunk = true;
+  bool began = false;
+  unsigned long lastDataMs = millis();
+
+  while (http.connected() && written < static_cast<size_t>(contentLen)) {
+    esp_task_wdt_reset();
+    size_t avail = stream->available();
+    if (avail > 0) {
+      size_t toRead = (avail > sizeof(buf)) ? sizeof(buf) : avail;
+      int n = stream->readBytes(buf, toRead);
+      if (n <= 0) break;
+      lastDataMs = millis();
+
+      if (firstChunk) {
+        firstChunk = false;
+        if (buf[0] != 0xE9) {
+          http.end();
+          sendJson(400, "{\"ok\":false,\"error\":\"下載內容非有效 ESP32 韌體檔\"}");
+          return;
+        }
+        if (!Update.begin(static_cast<size_t>(contentLen), U_FLASH)) {
+          String err = Update.errorString();
+          http.end();
+          sendJson(500, "{\"ok\":false,\"error\":\"無法初始化 OTA 分區: " + Security::jsonEscape(err) + "\"}");
+          return;
+        }
+        began = true;
+      }
+
+      if (Update.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
+        String err = Update.errorString();
+        Update.abort();
+        http.end();
+        sendJson(500, "{\"ok\":false,\"error\":\"寫入失敗: " + Security::jsonEscape(err) + "\"}");
+        return;
+      }
+      written += static_cast<size_t>(n);
+    } else {
+      if (millis() - lastDataMs > 15000UL) {
+        if (began) Update.abort();
+        http.end();
+        sendJson(504, "{\"ok\":false,\"error\":\"下載逾時，請稍後重試\"}");
+        return;
+      }
+      delay(5);
+    }
+  }
+
+  http.end();
+
+  if (!began || written != static_cast<size_t>(contentLen) || !Update.end(true)) {
+    String err = Update.errorString();
+    if (began) Update.abort();
+    sendJson(500, "{\"ok\":false,\"error\":\"韌體校驗或結束失敗: " + Security::jsonEscape(err) + "\"}");
+    return;
+  }
+
+  Serial.printf("[OTA] One-click GitHub update to v%s succeeded (%u bytes)! Rebooting...\n",
+                latestFirmwareVer.c_str(), static_cast<unsigned>(written));
+  sendJson(200, "{\"ok\":true,\"message\":\"已成功更新至 v" + Security::jsonEscape(latestFirmwareVer) + "，裝置正在重新啟動，請於 10 秒後重新整理頁面。\"}");
+  delay(400);
+  ESP.restart();
+}
+
 void handleOtaUpload() {
   esp_task_wdt_reset();
   HTTPUpload& upload = server.upload();
@@ -695,6 +829,7 @@ void setupWebServer() {
   server.on("/api/weewx", HTTP_POST, handleSaveWeewx);
   server.on("/api/push", HTTP_POST, handlePushNow);
   server.on("/api/check_update", HTTP_POST, handleCheckUpdate);
+  server.on("/api/ota_github", HTTP_POST, handleOtaGithub);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.on("/api/password", HTTP_POST, handleChangePassword);
   server.on("/api/reboot", HTTP_POST, handleReboot);

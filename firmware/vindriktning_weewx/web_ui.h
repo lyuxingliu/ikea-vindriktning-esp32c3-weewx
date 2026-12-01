@@ -82,7 +82,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       目前仍在使用預設密碼，為確保資訊安全，請儘速於下方「修改登入密碼」區塊變更密碼。
     </div>
     <div id="otaWarn" class="msg msg-warn hidden">
-      偵測到新版韌體 <strong id="otaNewVer"></strong>（目前版本 v<span id="otaCurVer"></span>），請於下方「線上韌體更新」上傳新版 .bin 檔。
+      偵測到新版韌體 <strong id="otaNewVer"></strong>（目前版本 v<span id="otaCurVer"></span>），請於下方「線上韌體更新」點擊「一鍵線上更新」或手動上傳新版 .bin 檔。
     </div>
 
     <div class="card">
@@ -153,7 +153,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </div>
       <div class="row" style="margin-top:0">
         <button class="sec" id="btnCheckUpdate" type="button">立即檢查新版韌體</button>
+        <button id="btnOneClickOta" type="button">一鍵線上更新 (GitHub)</button>
       </div>
+      <p class="hint">
+        手動更新說明：前往 GitHub Releases（<a href="https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest" target="_blank" rel="noopener" style="color:var(--accent)">https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest</a>）下載最新版 <code>vindriktning_weewx.ino.bin</code>（請勿下載 <code>merged.bin</code>），再於下方選取檔案上傳。
+      </p>
       <form id="otaForm">
         <label for="otaFile">選擇韌體檔案（vindriktning_weewx.ino.bin，非 merged.bin）</label>
         <input id="otaFile" type="file" accept=".bin" required>
@@ -357,6 +361,28 @@ button:disabled{opacity:.5;cursor:not-allowed}
       refreshStatus();
     } finally {
       $('btnCheckUpdate').disabled = false;
+    }
+  });
+
+  $('btnOneClickOta').addEventListener('click', async () => {
+    if (!confirm('確定要從 GitHub 自動下載最新正式版韌體並進行更新嗎？更新期間（約 15–30 秒）請勿斷電！')) return;
+    $('btnOneClickOta').disabled = true;
+    $('btnCheckUpdate').disabled = true;
+    $('btnOtaUpload').disabled = true;
+    showMsg($('otaMsg'), '正在從 GitHub 下載並寫入最新韌體，請稍候且切勿斷電...', true);
+    try {
+      const r = await apiPost('/api/ota_github', {});
+      if (r.ok && r.data.ok) {
+        showMsg($('otaMsg'), r.data.message || '一鍵更新成功！裝置正在重新啟動，請於 10 秒後重新整理頁面。', true);
+      } else {
+        showMsg($('otaMsg'), r.data.error || r.data.message || '一鍵更新失敗', false);
+      }
+    } catch (e) {
+      showMsg($('otaMsg'), '連線已中斷（若裝置已完成更新正在重啟，請於 10 秒後重新整理頁面）。', true);
+    } finally {
+      $('btnOneClickOta').disabled = false;
+      $('btnCheckUpdate').disabled = false;
+      $('btnOtaUpload').disabled = false;
     }
   });
 

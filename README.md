@@ -75,7 +75,8 @@
   - 若電腦尚未安裝 Python / `pip` / `esptool`，腳本會自動提示並詢問是否透過 `winget` 自動安裝 Python 3.12 與 `esptool`，或直接開啟免安裝網頁燒錄工具。
 
 - **後續線上韌體更新（Web OTA）**
-  - 完成初次燒錄後，日後升級只需登入 ESP32-C3 網頁介面 → **線上韌體更新 (Web OTA)** → 上傳 `firmware/build/vindriktning_weewx.ino.bin` 即可（**請勿上傳 `merged.bin`**）。
+  - **一鍵線上更新**：登入 ESP32-C3 網頁介面 → **線上韌體更新 (Web OTA)** → 點擊 **「一鍵線上更新 (GitHub)」**，裝置會自動從官方 GitHub Releases 下載最新 `vindriktning_weewx.ino.bin` 並完成更新重啟。
+  - **手動下載更新**：前往 https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest 下載最新版 `vindriktning_weewx.ino.bin`（**請勿下載 `merged.bin`**），於網頁介面選取檔案上傳即可。
 
 ---
 
