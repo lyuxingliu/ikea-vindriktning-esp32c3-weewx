@@ -79,7 +79,8 @@ String otaJobMessage             = "";
 String otaJobUrl                 = "";
 String otaJobTargetVer           = "";
 
-String lastWeewxStatus = "尚未推送";
+String lastWeewxCode = "none";  // none | ok | fail | no_wifi | no_sensor | bad_cfg
+int    lastWeewxHttp = 0;
 
 // Hardware reset button tracking
 bool buttonPressed = false;
@@ -317,19 +318,22 @@ bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
 // ============================================================================
 bool pushToWeewx(String& outMessage) {
   if (WiFi.status() != WL_CONNECTED) {
-    outMessage = "Wi-Fi 尚未連線";
-    lastWeewxStatus = outMessage;
+    lastWeewxCode = "no_wifi";
+    lastWeewxHttp = 0;
+    outMessage = "Wi-Fi not connected";
     return false;
   }
   if (!sensor.isValid()) {
-    outMessage = "尚無有效感測器數值";
-    lastWeewxStatus = outMessage;
+    lastWeewxCode = "no_sensor";
+    lastWeewxHttp = 0;
+    outMessage = "No valid sensor reading";
     return false;
   }
   if (!Security::isValidHost(String(cfg.weewxHost)) ||
       !Security::isValidUrlPath(String(cfg.weewxPath))) {
-    outMessage = "WeeWX 位址設定無效";
-    lastWeewxStatus = outMessage;
+    lastWeewxCode = "bad_cfg";
+    lastWeewxHttp = 0;
+    outMessage = "Invalid WeeWX host/path";
     return false;
   }
 
@@ -353,16 +357,17 @@ bool pushToWeewx(String& outMessage) {
 
   int code = http.POST(reinterpret_cast<uint8_t*>(payload), strlen(payload));
   http.end();
+  lastWeewxHttp = code;
 
   if (code >= 200 && code < 300) {
-    outMessage = String("成功 (HTTP ") + code + ")";
-    lastWeewxStatus = outMessage;
+    lastWeewxCode = "ok";
+    outMessage = String("HTTP ") + code;
     Serial.printf("[WeeWX] Push OK (%d): %s\n", code, payload);
     return true;
   }
 
-  outMessage = String("失敗 (HTTP ") + code + ")";
-  lastWeewxStatus = outMessage;
+  lastWeewxCode = "fail";
+  outMessage = String("HTTP ") + code;
   Serial.printf("[WeeWX] Push failed (%d) -> %s\n", code, url.c_str());
   return false;
 }
@@ -470,7 +475,8 @@ void handleStatus() {
   out += "\"wx_port\":" + String(cfg.weewxPort) + ",";
   out += "\"wx_path\":\"" + Security::jsonEscape(cfg.weewxPath) + "\",";
   out += "\"wx_interval\":" + String(cfg.pushIntervalSec) + ",";
-  out += "\"weewx_last_status\":\"" + Security::jsonEscape(lastWeewxStatus) + "\",";
+  out += "\"weewx_code\":\"" + lastWeewxCode + "\",";
+  out += "\"weewx_http\":" + String(lastWeewxHttp) + ",";
   out += "\"fw\":\"" + String(FIRMWARE_VERSION) + "\",";
   out += "\"latest_fw\":\"" + Security::jsonEscape(latestFirmwareVer) + "\",";
   out += "\"update_available\":" + String(updateAvailable ? "true" : "false") + ",";

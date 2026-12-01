@@ -225,7 +225,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
       checkingGh:'正在連線 GitHub 檢查最新版本...', startingOta:'正在啟動線上更新，切勿斷電...',
       otaDone:'更新成功！裝置正在重新啟動，請於 10 秒後重新整理頁面。',
       otaRebooting:'裝置正在重新啟動以套用新版韌體，請於 10 秒後重新整理頁面。',
-      uploading:'正在上傳韌體，請勿關閉電源...', pickBin:'僅接受 .bin 韌體檔案'
+      uploading:'正在上傳韌體，請勿關閉電源...', pickBin:'僅接受 .bin 韌體檔案',
+      wxNone:'尚未推送', wxOk:c=>'成功 (HTTP '+c+')', wxFail:c=>'失敗 (HTTP '+c+')',
+      wxNoWifi:'Wi-Fi 尚未連線', wxNoSensor:'尚無有效感測器數值', wxBadCfg:'WeeWX 位址設定無效',
+      notChecked:'尚未檢查'
     },
     en: {
       reboot:'Reboot', logout:'Logout', loginTitle:'Sign In', username:'Username', password:'Password', loginBtn:'Login',
@@ -257,7 +260,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
       checkingGh:'Checking GitHub for latest release...', startingOta:'Starting online update, do not power off...',
       otaDone:'Update succeeded! Rebooting — please refresh in 10 seconds.',
       otaRebooting:'Device is rebooting to apply new firmware. Please refresh in 10 seconds.',
-      uploading:'Uploading firmware, do not power off...', pickBin:'Only .bin firmware files are accepted'
+      uploading:'Uploading firmware, do not power off...', pickBin:'Only .bin firmware files are accepted',
+      wxNone:'Not pushed yet', wxOk:c=>'OK (HTTP '+c+')', wxFail:c=>'Failed (HTTP '+c+')',
+      wxNoWifi:'Wi-Fi not connected', wxNoSensor:'No valid sensor reading', wxBadCfg:'Invalid WeeWX host/path',
+      notChecked:'Not checked yet'
     }
   };
 
@@ -335,12 +341,20 @@ button:disabled{opacity:.5;cursor:not-allowed}
     $('wifiInfo').textContent = d.wifi_connected
       ? (d.hostname + ' / ' + d.wifi_ssid + ' (' + d.ip + ', ' + d.rssi + ' dBm)')
       : (t('apMode') + d.ap_ssid + ' (' + d.ap_ip + ')');
-    $('weewxState').textContent = d.weewx_last_status;
+    const wxMap = {
+      none: t('wxNone'),
+      ok: I18N[lang].wxOk(d.weewx_http),
+      fail: I18N[lang].wxFail(d.weewx_http),
+      no_wifi: t('wxNoWifi'),
+      no_sensor: t('wxNoSensor'),
+      bad_cfg: t('wxBadCfg')
+    };
+    $('weewxState').textContent = wxMap[d.weewx_code] || t('wxNone');
     $('sysInfo').textContent = 'v' + d.fw + ' / ' + d.uptime_sec + 's';
     $('otaFwNow').textContent = 'v' + d.fw;
     $('otaCheckState').textContent = d.update_available
       ? (t('newVerAvailable') + d.latest_fw)
-      : (d.latest_fw ? (t('upToDate') + d.latest_fw + ')') : d.update_status);
+      : (d.latest_fw ? (t('upToDate') + d.latest_fw + ')') : t('notChecked'));
 
     $('otaWarn').classList.toggle('hidden', !d.update_available);
     $('btnOneClickOta').classList.toggle('hidden', !d.update_available);

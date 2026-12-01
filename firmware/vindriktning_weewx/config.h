@@ -66,7 +66,7 @@ constexpr uint16_t    WEB_SERVER_PORT        = 80;
 constexpr uint16_t    DNS_PORT               = 53;
 
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.4.0";
+constexpr const char* FIRMWARE_VERSION       = "1.4.1";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr const char* GITHUB_DOWNLOAD_PREFIX = "https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/download/";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours
