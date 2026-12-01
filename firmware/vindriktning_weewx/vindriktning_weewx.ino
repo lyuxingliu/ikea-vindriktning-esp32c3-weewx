@@ -69,6 +69,16 @@ bool otaStarted = false;
 bool otaFirstChunk = true;
 String otaError = "";
 
+// Async One-Click GitHub OTA job state (polled by /api/ota_progress)
+volatile bool   otaJobRunning    = false;
+volatile int    otaJobProgress   = 0;
+volatile size_t otaJobDownloaded = 0;
+volatile size_t otaJobTotal      = 0;
+String otaJobState               = "idle";  // idle | running | done | error
+String otaJobMessage             = "";
+String otaJobUrl                 = "";
+String otaJobTargetVer           = "";
+
 String lastWeewxStatus = "尚未推送";
 
 // Hardware reset button tracking
@@ -609,8 +619,145 @@ void handleCheckUpdate() {
   sendJson(ok ? 200 : 502, resp);
 }
 
+void otaGithubTask(void* /*param*/) {
+  otaJobState = "running";
+  otaJobProgress = 0;
+  otaJobDownloaded = 0;
+  otaJobTotal = 0;
+  otaJobMessage = "正在連線 GitHub 下載伺服器...";
+
+  Serial.printf("[OTA] One-click downloading: %s\n", otaJobUrl.c_str());
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setUserAgent(String("VINDRIKTNING-ESP32C3/") + FIRMWARE_VERSION);
+
+  if (!http.begin(client, otaJobUrl)) {
+    otaJobState = "error";
+    otaJobMessage = "無法連線至 GitHub 下載伺服器";
+    otaJobRunning = false;
+    vTaskDelete(NULL);
+    return;
+  }
+
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    otaJobState = "error";
+    otaJobMessage = String("下載失敗 (HTTP ") + code + ")";
+    otaJobRunning = false;
+    vTaskDelete(NULL);
+    return;
+  }
+
+  int contentLen = http.getSize();
+  if (contentLen <= 0 || contentLen > 1966080) {
+    http.end();
+    otaJobState = "error";
+    otaJobMessage = "遠端韌體檔案大小異常";
+    otaJobRunning = false;
+    vTaskDelete(NULL);
+    return;
+  }
+
+  otaJobTotal = static_cast<size_t>(contentLen);
+  otaJobMessage = "正在下載並寫入韌體，切勿斷電...";
+
+  WiFiClient* stream = http.getStreamPtr();
+  uint8_t buf[1024];
+  size_t written = 0;
+  bool firstChunk = true;
+  bool began = false;
+  unsigned long lastDataMs = millis();
+
+  while (http.connected() && written < otaJobTotal) {
+    size_t avail = stream->available();
+    if (avail > 0) {
+      size_t toRead = (avail > sizeof(buf)) ? sizeof(buf) : avail;
+      int n = stream->readBytes(buf, toRead);
+      if (n <= 0) break;
+      lastDataMs = millis();
+
+      if (firstChunk) {
+        firstChunk = false;
+        if (buf[0] != 0xE9) {
+          http.end();
+          otaJobState = "error";
+          otaJobMessage = "下載內容非有效 ESP32 韌體檔";
+          otaJobRunning = false;
+          vTaskDelete(NULL);
+          return;
+        }
+        if (!Update.begin(otaJobTotal, U_FLASH)) {
+          String err = Update.errorString();
+          http.end();
+          otaJobState = "error";
+          otaJobMessage = String("無法初始化 OTA 分區: ") + err;
+          otaJobRunning = false;
+          vTaskDelete(NULL);
+          return;
+        }
+        began = true;
+      }
+
+      if (Update.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
+        String err = Update.errorString();
+        Update.abort();
+        http.end();
+        otaJobState = "error";
+        otaJobMessage = String("寫入失敗: ") + err;
+        otaJobRunning = false;
+        vTaskDelete(NULL);
+        return;
+      }
+      written += static_cast<size_t>(n);
+      otaJobDownloaded = written;
+      otaJobProgress = static_cast<int>((written * 100UL) / otaJobTotal);
+    } else {
+      if (millis() - lastDataMs > 15000UL) {
+        if (began) Update.abort();
+        http.end();
+        otaJobState = "error";
+        otaJobMessage = "下載逾時，請稍後重試";
+        otaJobRunning = false;
+        vTaskDelete(NULL);
+        return;
+      }
+      vTaskDelay(pdMS_TO_TICKS(5));
+    }
+  }
+
+  http.end();
+
+  if (!began || written != otaJobTotal || !Update.end(true)) {
+    String err = Update.errorString();
+    if (began) Update.abort();
+    otaJobState = "error";
+    otaJobMessage = String("韌體校驗或結束失敗: ") + err;
+    otaJobRunning = false;
+    vTaskDelete(NULL);
+    return;
+  }
+
+  otaJobProgress = 100;
+  otaJobState = "done";
+  otaJobMessage = String("已成功更新至 v") + otaJobTargetVer + "，裝置正在重新啟動...";
+  Serial.printf("[OTA] One-click GitHub update to v%s succeeded (%u bytes)! Rebooting...\n",
+                otaJobTargetVer.c_str(), static_cast<unsigned>(written));
+  vTaskDelay(pdMS_TO_TICKS(1500));
+  ESP.restart();
+  vTaskDelete(NULL);
+}
+
 void handleOtaGithub() {
   if (!requireAuth(true)) return;
+  if (otaJobRunning) {
+    sendJson(409, "{\"ok\":false,\"error\":\"已有韌體更新正在進行中\"}");
+    return;
+  }
   if (WiFi.status() != WL_CONNECTED) {
     sendJson(503, "{\"ok\":false,\"error\":\"Wi-Fi 尚未連線，無法從 GitHub 下載\"}");
     return;
@@ -627,99 +774,40 @@ void handleOtaGithub() {
     return;
   }
 
-  Serial.printf("[OTA] One-click downloading: %s\n", latestFirmwareBinUrl.c_str());
+  otaJobUrl = latestFirmwareBinUrl;
+  otaJobTargetVer = latestFirmwareVer;
+  otaJobRunning = true;
+  otaJobProgress = 0;
+  otaJobDownloaded = 0;
+  otaJobTotal = 0;
+  otaJobState = "running";
+  otaJobMessage = "正在啟動線上更新...";
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(15000);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setUserAgent(String("VINDRIKTNING-ESP32C3/") + FIRMWARE_VERSION);
-
-  if (!http.begin(client, latestFirmwareBinUrl)) {
-    sendJson(502, "{\"ok\":false,\"error\":\"無法連線至 GitHub 下載伺服器\"}");
+  BaseType_t created = xTaskCreate(otaGithubTask, "ota_gh", 8192, NULL, 1, NULL);
+  if (created != pdPASS) {
+    otaJobRunning = false;
+    otaJobState = "error";
+    otaJobMessage = "系統記憶體不足，無法啟動更新工作";
+    sendJson(500, "{\"ok\":false,\"error\":\"無法啟動背景更新工作\"}");
     return;
   }
 
-  int code = http.GET();
-  if (code != 200) {
-    http.end();
-    sendJson(502, "{\"ok\":false,\"error\":\"下載失敗 (HTTP " + String(code) + ")\"}");
-    return;
-  }
+  sendJson(202, "{\"ok\":true,\"started\":true,\"target_fw\":\"" + Security::jsonEscape(otaJobTargetVer) + "\"}");
+}
 
-  int contentLen = http.getSize();
-  if (contentLen <= 0 || contentLen > 1966080) {
-    http.end();
-    sendJson(400, "{\"ok\":false,\"error\":\"遠端韌體檔案大小異常\"}");
-    return;
-  }
-
-  WiFiClient* stream = http.getStreamPtr();
-  uint8_t buf[1024];
-  size_t written = 0;
-  bool firstChunk = true;
-  bool began = false;
-  unsigned long lastDataMs = millis();
-
-  while (http.connected() && written < static_cast<size_t>(contentLen)) {
-    esp_task_wdt_reset();
-    size_t avail = stream->available();
-    if (avail > 0) {
-      size_t toRead = (avail > sizeof(buf)) ? sizeof(buf) : avail;
-      int n = stream->readBytes(buf, toRead);
-      if (n <= 0) break;
-      lastDataMs = millis();
-
-      if (firstChunk) {
-        firstChunk = false;
-        if (buf[0] != 0xE9) {
-          http.end();
-          sendJson(400, "{\"ok\":false,\"error\":\"下載內容非有效 ESP32 韌體檔\"}");
-          return;
-        }
-        if (!Update.begin(static_cast<size_t>(contentLen), U_FLASH)) {
-          String err = Update.errorString();
-          http.end();
-          sendJson(500, "{\"ok\":false,\"error\":\"無法初始化 OTA 分區: " + Security::jsonEscape(err) + "\"}");
-          return;
-        }
-        began = true;
-      }
-
-      if (Update.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
-        String err = Update.errorString();
-        Update.abort();
-        http.end();
-        sendJson(500, "{\"ok\":false,\"error\":\"寫入失敗: " + Security::jsonEscape(err) + "\"}");
-        return;
-      }
-      written += static_cast<size_t>(n);
-    } else {
-      if (millis() - lastDataMs > 15000UL) {
-        if (began) Update.abort();
-        http.end();
-        sendJson(504, "{\"ok\":false,\"error\":\"下載逾時，請稍後重試\"}");
-        return;
-      }
-      delay(5);
-    }
-  }
-
-  http.end();
-
-  if (!began || written != static_cast<size_t>(contentLen) || !Update.end(true)) {
-    String err = Update.errorString();
-    if (began) Update.abort();
-    sendJson(500, "{\"ok\":false,\"error\":\"韌體校驗或結束失敗: " + Security::jsonEscape(err) + "\"}");
-    return;
-  }
-
-  Serial.printf("[OTA] One-click GitHub update to v%s succeeded (%u bytes)! Rebooting...\n",
-                latestFirmwareVer.c_str(), static_cast<unsigned>(written));
-  sendJson(200, "{\"ok\":true,\"message\":\"已成功更新至 v" + Security::jsonEscape(latestFirmwareVer) + "，裝置正在重新啟動，請於 10 秒後重新整理頁面。\"}");
-  delay(400);
-  ESP.restart();
+void handleOtaProgress() {
+  if (!requireAuth(false)) return;
+  String out;
+  out.reserve(256);
+  out += "{";
+  out += "\"ok\":true,";
+  out += "\"state\":\"" + Security::jsonEscape(otaJobState) + "\",";
+  out += "\"progress\":" + String(otaJobProgress) + ",";
+  out += "\"downloaded\":" + String(static_cast<unsigned long>(otaJobDownloaded)) + ",";
+  out += "\"total\":" + String(static_cast<unsigned long>(otaJobTotal)) + ",";
+  out += "\"message\":\"" + Security::jsonEscape(otaJobMessage) + "\"";
+  out += "}";
+  sendJson(200, out);
 }
 
 void handleOtaUpload() {
@@ -740,6 +828,10 @@ void handleOtaUpload() {
     }
     if (!auth.isCsrfValid(csrf)) {
       otaError = "CSRF 驗證失敗，請重新整理頁面";
+      return;
+    }
+    if (otaJobRunning) {
+      otaError = "已有線上更新正在進行中";
       return;
     }
     otaAuthorized = true;
@@ -830,6 +922,7 @@ void setupWebServer() {
   server.on("/api/push", HTTP_POST, handlePushNow);
   server.on("/api/check_update", HTTP_POST, handleCheckUpdate);
   server.on("/api/ota_github", HTTP_POST, handleOtaGithub);
+  server.on("/api/ota_progress", HTTP_GET, handleOtaProgress);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.on("/api/password", HTTP_POST, handleChangePassword);
   server.on("/api/reboot", HTTP_POST, handleReboot);

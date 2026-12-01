@@ -371,21 +371,50 @@ button:disabled{opacity:.5;cursor:not-allowed}
     $('btnOneClickOta').disabled = true;
     $('btnCheckUpdate').disabled = true;
     $('btnOtaUpload').disabled = true;
-    showMsg($('otaMsg'), '正在從 GitHub 下載並寫入最新韌體，請稍候且切勿斷電...', true);
-    try {
-      const r = await apiPost('/api/ota_github', {});
-      if (r.ok && r.data.ok) {
-        showMsg($('otaMsg'), r.data.message || '一鍵更新成功！裝置正在重新啟動，請於 10 秒後重新整理頁面。', true);
-      } else {
-        showMsg($('otaMsg'), r.data.error || r.data.message || '一鍵更新失敗', false);
-      }
-    } catch (e) {
-      showMsg($('otaMsg'), '連線已中斷（若裝置已完成更新正在重啟，請於 10 秒後重新整理頁面）。', true);
-    } finally {
+    $('otaProgWrap').classList.remove('hidden');
+    $('otaProgBar').style.width = '0%';
+    showMsg($('otaMsg'), '正在啟動線上更新，切勿斷電...', true);
+
+    const r = await apiPost('/api/ota_github', {});
+    if (!r.ok || !r.data.ok) {
+      showMsg($('otaMsg'), r.data.error || '無法啟動一鍵更新', false);
       $('btnOneClickOta').disabled = false;
       $('btnCheckUpdate').disabled = false;
       $('btnOtaUpload').disabled = false;
+      return;
     }
+
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    const otaPoll = setInterval(async () => {
+      try {
+        const res = await fetch('/api/ota_progress', {credentials:'same-origin'});
+        if (!res.ok) throw new Error('disconnected');
+        const p = await res.json();
+        const pct = Math.max(0, Math.min(100, Number(p.progress || 0)));
+        $('otaProgBar').style.width = pct + '%';
+        if (p.state === 'done') {
+          clearInterval(otaPoll);
+          $('otaProgBar').style.width = '100%';
+          showMsg($('otaMsg'), (p.message || '一鍵更新成功！') + ' 請於 10 秒後重新整理頁面。', true);
+        } else if (p.state === 'error') {
+          clearInterval(otaPoll);
+          showMsg($('otaMsg'), p.message || '一鍵更新失敗', false);
+          $('btnOneClickOta').disabled = false;
+          $('btnCheckUpdate').disabled = false;
+          $('btnOtaUpload').disabled = false;
+          pollTimer = setInterval(refreshStatus, 3000);
+        } else {
+          const kbInfo = p.total > 0
+            ? (' (' + Math.round(p.downloaded / 1024) + ' / ' + Math.round(p.total / 1024) + ' KB)')
+            : '';
+          showMsg($('otaMsg'), (p.message || '正在下載並寫入...') + ' ' + pct + '%' + kbInfo, true);
+        }
+      } catch (e) {
+        clearInterval(otaPoll);
+        $('otaProgBar').style.width = '100%';
+        showMsg($('otaMsg'), '裝置正在重新啟動以套用新版韌體，請於 10 秒後重新整理頁面。', true);
+      }
+    }, 500);
   });
 
   $('otaForm').addEventListener('submit', e => {

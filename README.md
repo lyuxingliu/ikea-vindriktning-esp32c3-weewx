@@ -125,6 +125,35 @@ sudo bash install.sh
 
 ---
 
+## 新增第 2 台以上 IKEA VINDRIKTNING 感測器
+
+`vindriktning_service.py` 原生支援多台感測器透過 `device_id`（即 `VINDRIKTNING-XXXX`）對應到不同的 WeeWX 資料庫欄位：
+
+1. **燒錄第 2 台 ESP32-C3**：刷入同一份韌體，開機後會自動取得獨立的 MAC 末 4 碼主機名稱（例如 `VINDRIKTNING-3C4D`），於網頁中填入相同的 WeeWX IP、Port `8088` 與 Bearer Token。
+2. **在 WeeWX 資料庫新增欄位（例如 `pm2_5_2`）**：
+   ```bash
+   sudo weectl database add-column pm2_5_2 --type=REAL -y
+   ```
+3. **於 `/etc/weewx/weewx.conf` 設定裝置對應並註冊單位群組**：
+   ```ini
+   [Vindriktning]
+       ...
+       [[devices]]
+           VINDRIKTNING-1A2B = pm2_5
+           VINDRIKTNING-3C4D = pm2_5_2
+   ```
+   並於 `/etc/weewx/bin/user/extensions.py` 加入一行讓 WeeWX 知道 `pm2_5_2` 的單位為 `µg/m³`：
+   ```python
+   import weewx.units
+   weewx.units.obs_group_dict['pm2_5_2'] = 'group_concentration'
+   ```
+4. **於 Belchertown 顯示第 2 台數據與折線圖**：
+   - 在 `/etc/weewx/skins/Belchertown/skin.conf` 的 `station_observations` 加入 `pm2_5_2(data_binding=wx_binding)`，並在 `[Labels] -> [[Generic]]` 新增 `pm2_5_2 = "IKEA VINDRIKTNING PM2.5 (2)"`。
+   - 在 `/etc/weewx/skins/Belchertown/graphs.conf` 的 `[[chart_pm25]]` 中新增 `[[[pm2_5_2]]]` 即可同圖或分圖顯示兩台折線。
+5. **重啟 WeeWX 生效**：`sudo systemctl restart weewx`
+
+---
+
 ## 板載 LED 與按鈕操作對照
 
 | 狀態／操作 | SuperMini 板載藍燈 (GPIO 8) | 說明 |

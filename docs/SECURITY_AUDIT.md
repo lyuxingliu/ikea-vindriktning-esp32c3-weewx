@@ -18,7 +18,8 @@
 | **敏感資訊遮罩** | PASS | `/api/status` 絕不回傳已儲存的 Wi-Fi 密碼、WeeWX API Token 或密碼雜湊。 |
 | **記憶體與系統穩定性** | PASS | 使用固定長度緩衝區、`strlcpy`/`snprintf` 與 `memset` 清除堆疊上的臨時密鑰材料；啟用 ESP32 Task Watchdog Timer（30 秒）防止當機卡死。 |
 | **SoftAP 熱點安全** | PASS | 初始熱點強制啟用 WPA2-PSK 加密（預設密碼 `Vindriktning1234`），且連上正式 Wi-Fi 後自動關閉 SoftAP，減少攻擊面。 |
-| **Web OTA 線上更新安全** | PASS | `/api/ota`（手動上傳）與 `/api/ota_github`（一鍵更新）皆強制驗證 Session Cookie 與 `X-CSRF-Token`，並檢查 ESP32 韌體檔頭 Magic Byte (`0xE9`)；一鍵更新嚴格限制下載網址前綴為官方 GitHub Releases 路徑且僅限管理員手動點擊觸發，不進行背景無人值守靜默刷機。 |
+| **Web OTA 線上更新安全** | PASS | `/api/ota`（手動上傳）、`/api/ota_github`（一鍵更新）與 `/api/ota_progress`（進度查詢）皆強制驗證 Session Cookie（寫入端點另驗證 `X-CSRF-Token`），並具並發鎖定（`otaJobRunning` 防重入競爭）、嚴格限定官方 GitHub Releases 下載路徑前綴與 ESP32 檔頭 Magic Byte (`0xE9`) 驗證。 |
+| **WeeWX 接收端安全** | PASS | `vindriktning_service.py` 使用 `hmac.compare_digest` 固定時間比對 Bearer Token、限制 Payload ≤ 2048 bytes、驗證數值範圍（0–2000）並以白名單正則驗證多裝置欄位名稱，防止注入與異常資料寫入。 |
 
 ## 2. 已知風險與部署強化建議
 
