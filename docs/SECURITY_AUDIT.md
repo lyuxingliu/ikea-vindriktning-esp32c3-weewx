@@ -18,7 +18,7 @@
 | **敏感資訊遮罩** | PASS | `/api/status` 絕不回傳已儲存的 Wi-Fi 密碼、WeeWX API Token 或密碼雜湊。 |
 | **記憶體與系統穩定性** | PASS | 使用固定長度緩衝區、`strlcpy`/`snprintf` 與 `memset` 清除堆疊上的臨時密鑰材料；啟用 ESP32 Task Watchdog Timer（30 秒）防止當機卡死。 |
 | **SoftAP 熱點安全** | PASS | 初始熱點強制啟用 WPA2-PSK 加密（預設密碼 `Vindriktning1234`），且連上正式 Wi-Fi 後自動關閉 SoftAP，減少攻擊面。 |
-| **Web OTA 線上更新安全** | PASS | `/api/ota` 強制驗證 Session Cookie 與 `X-CSRF-Token`，並檢查 ESP32 韌體檔頭 Magic Byte (`0xE9`)；版本檢查僅透過 GitHub Releases API 讀取版本號並閃黃燈提示，不進行高風險的無人值守自動靜默刷機。 |
+| **Web OTA 線上更新安全** | PASS | `/api/ota` 強制驗證 Session Cookie 與 `X-CSRF-Token`，並檢查 ESP32 韌體檔頭 Magic Byte (`0xE9`)；版本檢查僅透過 GitHub Releases API 讀取版本號並於網頁提示，不進行高風險的無人值守自動靜默刷機。 |
 
 ## 2. 已知風險與部署強化建議
 

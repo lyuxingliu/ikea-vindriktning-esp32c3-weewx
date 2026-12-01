@@ -15,14 +15,6 @@ constexpr int PIN_RESET_BUTTON = 9;
 // Onboard blue status LED on SuperMini ESP32-C3 (Active LOW)
 constexpr int PIN_STATUS_LED = 8;
 
-// IKEA VINDRIKTNING front panel LEDs (wired via 330 ohm resistor; isolate IKEA MCU LED traces)
-//   Normal state        : OFF
-//   No Wi-Fi / Offline  : Blink Green LED (GPIO 6)
-//   New firmware ready  : Blink Yellow LED (GPIO 7)
-constexpr int  PIN_LED_GREEN    = 6;
-constexpr int  PIN_LED_YELLOW   = 7;
-constexpr bool EXT_LED_ACTIVE_HIGH = true;
-
 // ============================================================================
 // Hardware Button Reset Timings (milliseconds)
 // ============================================================================
@@ -74,6 +66,6 @@ constexpr uint16_t    WEB_SERVER_PORT        = 80;
 constexpr uint16_t    DNS_PORT               = 53;
 
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.1.1";
+constexpr const char* FIRMWARE_VERSION       = "1.1.2";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours

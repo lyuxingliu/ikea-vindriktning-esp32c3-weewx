@@ -14,11 +14,8 @@
   - 按住 **10 秒**：完整還原出廠設定（清除 Wi-Fi、WeeWX 與密碼並重啟）。
 - **線上韌體更新（Web OTA）與自動版本檢查**：
   - 採用 `1.9 MB × 2` 雙 OTA 分區（`partitions.csv`），可於 Web UI 直接上傳新版 `vindriktning_weewx.ino.bin` 進行安全 OTA 更新（具 Session + CSRF 驗證與 ESP32 檔頭檢查）。
-  - 每 6 小時自動檢查 GitHub Releases 最新版本；有新版時自動閃黃燈提醒，不進行無人值守靜默刷機以確保安全與穩定。
-- **VINDRIKTNING 正面 LED 狀態顯示**：
-  - **正常運作**：全部熄滅（不顯示燈號）。
-  - **無法連上網路／AP 模式**：閃爍綠燈（`GPIO 6`）。
-  - **偵測到新版韌體**：閃爍黃燈（`GPIO 7`）。
+  - 每 6 小時自動檢查 GitHub Releases 最新版本；有新版時於網頁頂部顯示提醒橫幅，不進行無人值守靜默刷機以確保安全與穩定。
+- **保留原廠正面三色燈號**：ESP32-C3 僅需 3 條線（`+5V`、`GND`、`REST`）唯讀監聽 PM1006，完全不改動 IKEA 原廠 LED 線路。
 - **資訊安全強化**：PBKDF2-HMAC-SHA256 密碼雜湊、固定時間比對、`HttpOnly; SameSite=Strict` Session Cookie、CSRF Token 防護、登入失敗鎖定、嚴格輸入驗證與 CSP 標頭。詳見 [資安檢查報告](docs/SECURITY_AUDIT.md)。
 - **WeeWX 原生整合**：透過 `VindriktningService`（`StdService`）將 `pm2_5` 直接寫入 WeeWX LOOP/ARCHIVE 封包與資料庫（支援 SQLite 與 MySQL，以及 Seasons / Belchertown 佈景主題）。
 
@@ -59,12 +56,9 @@
 | **`+5V`** | **`5V`**（右排第 1 腳） | 5V 供電（**USB 燒錄時請務必先斷開**） |
 | **`GND`** | **`GND`**（右排第 2 腳） | 共地 |
 | **`REST`** | **`GPIO 4`**（右排第 4 腳，`UART1 RX`） | PM1006 3.3V UART TX（9600 bps, 8N1） |
-| **正面綠燈陽極 (`Green LED+`)** | **`GPIO 6`**（左排第 2 腳，串接 `330Ω ~ 2kΩ` 電阻） | 無法連網／AP 模式閃綠燈（正常運作熄滅） |
-| **正面黃燈陽極 (`Yellow LED+`)** | **`GPIO 7`**（左排第 3 腳，串接 `330Ω ~ 2kΩ` 電阻） | 有新版韌體閃黃燈（正常運作熄滅） |
 
 > [!WARNING]
-> 1. **切勿同時插著 VINDRIKTNING 與 ESP32-C3 的兩條 USB-C 電源線**；燒錄前請先斷開 `+5V`。
-> 2. 接線至正面綠／黃燈前，請先**移除 IKEA 原廠主控晶片通往 LED 的限流電阻（或切斷原廠 MCU 銅箔）**，避免原廠晶片持續亮燈並與 ESP32-C3 腳位衝突。
+> **切勿同時插著 VINDRIKTNING 與 ESP32-C3 的兩條 USB-C 電源線**；燒錄前請先斷開 `+5V`。
 
 ---
 
@@ -119,12 +113,11 @@ sudo bash install.sh
 
 ---
 
-## LED 燈號與按鈕操作對照
+## 板載 LED 與按鈕操作對照
 
-| 狀態／操作 | VINDRIKTNING 正面燈號 | 說明 |
+| 狀態／操作 | SuperMini 板載藍燈 (GPIO 8) | 說明 |
 | :--- | :--- | :--- |
-| 正常運作（已連網且為最新韌體） | **全部熄滅** | 不顯示燈號，靜默推送 PM2.5 至 WeeWX |
-| 無法連上網路／AP 配網模式 | **閃爍綠燈**（0.5 秒） | 請連線至 `VINDRIKTNING-Setup-XXXX` 設定 Wi-Fi |
-| 偵測到 GitHub 新版韌體 | **閃爍黃燈**（0.8 秒） | 登入 Web UI 透過 Web OTA 上傳新版 `.ino.bin` |
-| 長按板載 `BOOT` 鍵 **5 秒** | 綠＋黃燈快閃 6 次 | 重置 Web 登入密碼回預設值（保留 Wi-Fi 設定） |
-| 長按板載 `BOOT` 鍵 **10 秒** | 綠＋黃燈快閃 12 次 | 完整還原出廠設定並重啟進入 AP 模式 |
+| 正常運作（已連網） | **熄滅** | 靜默推送 PM2.5 至 WeeWX，IKEA 原廠三色燈正常顯示 |
+| 無法連上網路／AP 配網模式 | **慢速閃爍**（0.5 秒） | 請連線至 `VINDRIKTNING-Setup-XXXX` 設定 Wi-Fi |
+| 長按板載 `BOOT` 鍵 **5 秒** | 快閃 6 次 | 重置 Web 登入密碼回預設值（保留 Wi-Fi 設定） |
+| 長按板載 `BOOT` 鍵 **10 秒** | 快閃 12 次 | 完整還原出廠設定並重啟進入 AP 模式 |

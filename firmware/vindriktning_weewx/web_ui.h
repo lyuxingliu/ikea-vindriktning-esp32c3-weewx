@@ -82,7 +82,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       目前仍在使用預設密碼，為確保資訊安全，請儘速於下方「修改登入密碼」區塊變更密碼。
     </div>
     <div id="otaWarn" class="msg msg-warn hidden">
-      偵測到新版韌體 <strong id="otaNewVer"></strong>（目前版本 v<span id="otaCurVer"></span>），VINDRIKTNING 黃燈已閃爍提示，請於下方「線上韌體更新」上傳新版 .bin 檔。
+      偵測到新版韌體 <strong id="otaNewVer"></strong>（目前版本 v<span id="otaCurVer"></span>），請於下方「線上韌體更新」上傳新版 .bin 檔。
     </div>
 
     <div class="card">
@@ -163,7 +163,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </form>
       <div id="otaProgWrap" class="prog hidden"><div id="otaProgBar" class="prog-bar"></div></div>
       <div id="otaMsg" class="msg hidden"></div>
-      <p class="hint">燈號狀態：正常運作熄滅｜無法連網閃綠燈｜有新版韌體閃黃燈。</p>
+      <p class="hint">系統每 6 小時會自動檢查 GitHub Releases 是否有新版韌體。</p>
     </div>
 
     <div class="card">

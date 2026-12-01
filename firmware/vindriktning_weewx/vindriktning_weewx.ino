@@ -77,65 +77,32 @@ bool passwordResetTriggered = false;
 bool factoryResetTriggered = false;
 
 // ============================================================================
-// Status LED Helpers
-//   - Onboard SuperMini LED (GPIO 8, Active LOW)
-//   - IKEA VINDRIKTNING Front LEDs:
-//       Normal connected     -> All OFF
-//       No Wi-Fi / Offline   -> Blink Green LED (GPIO 6)
-//       New firmware ready   -> Blink Yellow LED (GPIO 7)
+// Status LED Helpers — Onboard SuperMini LED only (GPIO 8, Active LOW)
+//   Normal connected   -> OFF
+//   Offline / AP mode  -> Slow blink (500ms)
+//   Reset button ack   -> Rapid blink
 // ============================================================================
 void setStatusLed(bool on) {
   ledState = on;
   digitalWrite(PIN_STATUS_LED, on ? LOW : HIGH);
 }
 
-void setGreenLed(bool on) {
-  digitalWrite(PIN_LED_GREEN, (on == EXT_LED_ACTIVE_HIGH) ? HIGH : LOW);
-}
-
-void setYellowLed(bool on) {
-  digitalWrite(PIN_LED_YELLOW, (on == EXT_LED_ACTIVE_HIGH) ? HIGH : LOW);
-}
-
 void blinkLed(int count, int onMs, int offMs) {
   for (int i = 0; i < count; i++) {
     setStatusLed(true);
-    setGreenLed(true);
-    setYellowLed(true);
     delay(onMs);
     setStatusLed(false);
-    setGreenLed(false);
-    setYellowLed(false);
     delay(offMs);
   }
 }
 
 void updateIndicatorLeds(unsigned long now) {
-  bool wifiConnected = (WiFi.status() == WL_CONNECTED);
-
-  if (!wifiConnected) {
-    // Offline / AP mode -> blink Green LED every 500ms, Yellow OFF
-    setYellowLed(false);
+  if (WiFi.status() != WL_CONNECTED) {
     if (now - lastLedToggleMs >= 500) {
       lastLedToggleMs = now;
-      bool next = !ledState;
-      setStatusLed(next);
-      setGreenLed(next);
-    }
-  } else if (updateAvailable) {
-    // Online & new firmware available -> blink Yellow LED every 800ms, Green OFF
-    setGreenLed(false);
-    setStatusLed(false);
-    if (now - lastLedToggleMs >= 800) {
-      lastLedToggleMs = now;
-      static bool yellowState = false;
-      yellowState = !yellowState;
-      setYellowLed(yellowState);
+      setStatusLed(!ledState);
     }
   } else {
-    // Normal connected state -> all LEDs OFF
-    setGreenLed(false);
-    setYellowLed(false);
     setStatusLed(false);
   }
 }
@@ -784,11 +751,7 @@ void setup() {
 
   pinMode(PIN_RESET_BUTTON, INPUT_PULLUP);
   pinMode(PIN_STATUS_LED, OUTPUT);
-  pinMode(PIN_LED_GREEN, OUTPUT);
-  pinMode(PIN_LED_YELLOW, OUTPUT);
   setStatusLed(true);  // Brief solid ON during boot
-  setGreenLed(false);
-  setYellowLed(false);
 
   // Configure task watchdog cleanly (works whether Arduino core already initialized WDT or not)
   esp_task_wdt_config_t wdtCfg = {
