@@ -115,7 +115,7 @@ sudo bash install.sh
 5. 於介面中設定：
    - **Wi-Fi 網路設定**：點「掃描附近 Wi-Fi」選擇家中無線網路並輸入密碼。
    - **WeeWX 伺服器設定**：填入您的 WeeWX 主機 IP（`<WEEWX_SERVER_IP>`）、Port `8088`、路徑 `/api/v1/airquality`、與步驟 3 取得的 **Bearer Token**，點擊「儲存」並按「立即推送測試」。
-6. 連上家中 Wi-Fi 後，初始熱點會自動關閉，正面 LED 熄滅進入正常監測運作。
+6. 連上家中 Wi-Fi 後，初始熱點會自動關閉，正面 LED 熄滅進入正常監測運作；裝置主機名稱為 **`VINDRIKTNING-XXXX`**（MAC 末 4 碼），可透過 `http://vindriktning-xxxx.local/` 或路由器顯示的 IP 存取管理介面。
 
 ---
 

@@ -35,6 +35,7 @@ constexpr unsigned long FACTORY_RESET_HOLD_MS  = 10000;  // Hold 10s: full facto
 constexpr const char* DEFAULT_WEB_USER = "admin";
 constexpr const char* DEFAULT_WEB_PASS = "Vindriktning@2026";
 
+constexpr const char* HOSTNAME_PREFIX  = "VINDRIKTNING-";
 constexpr const char* AP_SSID_PREFIX   = "VINDRIKTNING-Setup-";
 constexpr const char* AP_DEFAULT_PASS  = "Vindriktning1234";  // WPA2-PSK (min 8 chars)
 
@@ -73,6 +74,6 @@ constexpr uint16_t    WEB_SERVER_PORT        = 80;
 constexpr uint16_t    DNS_PORT               = 53;
 
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.1.0";
+constexpr const char* FIRMWARE_VERSION       = "1.1.1";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours

@@ -14,6 +14,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <HTTPClient.h>
@@ -47,6 +48,7 @@ struct DeviceConfig {
 } cfg;
 
 char apSsid[33] = {0};
+char deviceHostname[33] = {0};
 bool apModeActive = false;
 
 unsigned long lastPushMs = 0;
@@ -244,9 +246,10 @@ void loadConfig() {
   }
 }
 
-void buildApSsid() {
+void buildDeviceIds() {
   uint8_t mac[6];
   WiFi.macAddress(mac);
+  snprintf(deviceHostname, sizeof(deviceHostname), "%s%02X%02X", HOSTNAME_PREFIX, mac[4], mac[5]);
   snprintf(apSsid, sizeof(apSsid), "%s%02X%02X", AP_SSID_PREFIX, mac[4], mac[5]);
 }
 
@@ -281,8 +284,9 @@ bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
     return false;
   }
 
-  Serial.printf("[WiFi] Connecting to SSID: %s\n", cfg.wifiSsid);
+  Serial.printf("[WiFi] Connecting to SSID: %s (hostname=%s)\n", cfg.wifiSsid, deviceHostname);
   WiFi.mode(apModeActive ? WIFI_AP_STA : WIFI_STA);
+  WiFi.setHostname(deviceHostname);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
   WiFi.setAutoReconnect(true);
   WiFi.begin(cfg.wifiSsid, cfg.wifiPass);
@@ -295,8 +299,11 @@ bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[WiFi] Connected! IP=%s RSSI=%d dBm\n",
-                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    Serial.printf("[WiFi] Connected! Hostname=%s IP=%s RSSI=%d dBm\n",
+                  deviceHostname, WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    if (MDNS.begin(deviceHostname)) {
+      MDNS.addService("http", "tcp", WEB_SERVER_PORT);
+    }
     stopApMode();
     setStatusLed(false);
     return true;
@@ -340,7 +347,7 @@ bool pushToWeewx(String& outMessage) {
   char payload[256];
   snprintf(payload, sizeof(payload),
            "{\"device_id\":\"%s\",\"pm2_5\":%.1f,\"pm2_5_raw\":%u,\"rssi\":%d,\"fw\":\"%s\"}",
-           apSsid,
+           deviceHostname,
            sensor.getAverage(),
            static_cast<unsigned>(sensor.getLatestRaw()),
            WiFi.RSSI(),
@@ -458,6 +465,7 @@ void handleStatus() {
   out += "\"ip\":\"" + Security::jsonEscape(wifiConn ? WiFi.localIP().toString() : "") + "\",";
   out += "\"rssi\":" + String(wifiConn ? WiFi.RSSI() : 0) + ",";
   out += "\"ap_ssid\":\"" + Security::jsonEscape(apSsid) + "\",";
+  out += "\"hostname\":\"" + Security::jsonEscape(deviceHostname) + "\",";
   out += "\"ap_ip\":\"" + Security::jsonEscape(WiFi.softAPIP().toString()) + "\",";
   out += "\"cfg_wifi_ssid\":\"" + Security::jsonEscape(cfg.wifiSsid) + "\",";
   out += "\"wx_host\":\"" + Security::jsonEscape(cfg.weewxHost) + "\",";
@@ -799,10 +807,11 @@ void setup() {
 
   sensor.begin(Serial1, PIN_PM1006_RX, PIN_PM1006_TX);
 
-  // Initialize Wi-Fi before reading MAC for AP SSID
+  // Initialize Wi-Fi before reading MAC for Hostname & AP SSID
   WiFi.mode(WIFI_AP_STA);
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  buildApSsid();
+  buildDeviceIds();
+  WiFi.setHostname(deviceHostname);
   connectWifiSta();
   setupWebServer();
 }

@@ -249,7 +249,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
       $('frameStats').textContent = d.frames + ' / ' + d.crc_errors;
       $('wifiInfo').textContent = d.wifi_connected
-        ? (d.wifi_ssid + ' (' + d.ip + ', ' + d.rssi + ' dBm)')
+        ? (d.hostname + ' / ' + d.wifi_ssid + ' (' + d.ip + ', ' + d.rssi + ' dBm)')
         : ('AP 模式: ' + d.ap_ssid + ' (' + d.ap_ip + ')');
       $('weewxState').textContent = d.weewx_last_status;
       $('sysInfo').textContent = 'v' + d.fw + ' / ' + d.uptime_sec + 's';
