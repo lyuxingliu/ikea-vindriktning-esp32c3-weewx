@@ -97,6 +97,17 @@ sudo bash install.sh
 
 安裝完成後請記下終端機顯示的 **`WeeWX API Endpoint`** 與 **`WeeWX Bearer Token`**。
 
+#### 常見查詢與驗證方式
+- **忘記抄下 `WeeWX Bearer Token` 怎麼辦？**
+  在 WeeWX 主機上執行以下指令即可查回（`api_token` 欄位即為 Token）：
+  ```bash
+  sudo grep -A 5 '^\[Vindriktning\]' /etc/weewx/weewx.conf
+  ```
+  *(若要更換 Token，直接編輯 `/etc/weewx/weewx.conf` 的 `api_token` 後執行 `sudo systemctl restart weewx` 即可。)*
+- **API Endpoint 與 `/health` 端點差異**：
+  - `http://<WEEWX_SERVER_IP>:8088/api/v1/airquality`：僅供 ESP32-C3 以 **`POST`** 推送 JSON 資料使用（用途是拆成 IP、Port、路徑填入 ESP32-C3 網頁；若直接用瀏覽器 `GET` 開啟會顯示 `not found` 屬正常現象）。
+  - `http://<WEEWX_SERVER_IP>:8088/health`：可直接用瀏覽器開啟，用來即時確認 WeeWX 目前收到的最新 `pm2_5` 數值與上次更新經過秒數（`age_sec`）。
+
 ---
 
 ### 步驟 4：初始熱點連線與設定
