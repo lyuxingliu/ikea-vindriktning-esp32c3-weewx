@@ -50,9 +50,11 @@ struct DeviceConfig {
 char apSsid[33] = {0};
 char deviceHostname[33] = {0};
 bool apModeActive = false;
+bool mdnsStarted = false;
 
 unsigned long lastPushMs = 0;
 unsigned long lastWifiRetryMs = 0;
+unsigned long wifiDisconnectedSinceMs = 0;
 unsigned long lastLedToggleMs = 0;
 unsigned long lastUpdateCheckMs = 0;
 bool initialUpdateCheckDone = false;
@@ -258,8 +260,8 @@ void buildDeviceIds() {
 void startApMode() {
   if (apModeActive) return;
   WiFi.mode(WIFI_AP_STA);
-  // SuperMini ESP32-C3 ceramic antenna stability fix (prevents RF power droop at 19.5 dBm)
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  // Balanced TX power for SuperMini ESP32-C3 (stable RF without 19.5 dBm brownout)
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   bool apOk = WiFi.softAP(apSsid, AP_DEFAULT_PASS, 1, 0, 4);
   delay(200);
   dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
@@ -273,8 +275,37 @@ void stopApMode() {
   dnsServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   apModeActive = false;
   Serial.println("[WiFi] SoftAP stopped (STA connected).");
+}
+
+void beginWifiStaAttempt() {
+  if (strlen(cfg.wifiSsid) == 0) return;
+  Serial.printf("[WiFi] Connecting to SSID: %s (hostname=%s)\n", cfg.wifiSsid, deviceHostname);
+  WiFi.persistent(false);
+  WiFi.mode(apModeActive ? WIFI_AP_STA : WIFI_STA);
+  WiFi.setHostname(deviceHostname);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.disconnect(false);
+  delay(50);
+  WiFi.begin(cfg.wifiSsid, cfg.wifiPass);
+}
+
+void onWifiConnected() {
+  wifiDisconnectedSinceMs = 0;
+  if (!mdnsStarted) {
+    if (MDNS.begin(deviceHostname)) {
+      MDNS.addService("http", "tcp", WEB_SERVER_PORT);
+      mdnsStarted = true;
+    }
+  }
+  stopApMode();
+  setStatusLed(false);
+  Serial.printf("[WiFi] Connected! Hostname=%s IP=%s RSSI=%d dBm\n",
+                deviceHostname, WiFi.localIP().toString().c_str(), WiFi.RSSI());
 }
 
 bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
@@ -283,33 +314,27 @@ bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
     return false;
   }
 
-  Serial.printf("[WiFi] Connecting to SSID: %s (hostname=%s)\n", cfg.wifiSsid, deviceHostname);
-  WiFi.mode(apModeActive ? WIFI_AP_STA : WIFI_STA);
-  WiFi.setHostname(deviceHostname);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(cfg.wifiSsid, cfg.wifiPass);
+  beginWifiStaAttempt();
 
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
+    esp_task_wdt_reset();
     yield();
     delay(200);
     setStatusLed(!ledState);
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[WiFi] Connected! Hostname=%s IP=%s RSSI=%d dBm\n",
-                  deviceHostname, WiFi.localIP().toString().c_str(), WiFi.RSSI());
-    if (MDNS.begin(deviceHostname)) {
-      MDNS.addService("http", "tcp", WEB_SERVER_PORT);
-    }
-    stopApMode();
-    setStatusLed(false);
+    onWifiConnected();
     return true;
   }
 
-  Serial.println("[WiFi] STA connection timed out; enabling SoftAP setup mode.");
-  startApMode();
+  // Record offline start; SoftAP will auto-open after 1 minute if still disconnected
+  if (wifiDisconnectedSinceMs == 0) {
+    wifiDisconnectedSinceMs = millis();
+  }
+  lastWifiRetryMs = millis();
+  Serial.println("[WiFi] Initial STA attempt timed out; will keep retrying and open SoftAP if offline for 60s.");
   return false;
 }
 
@@ -980,7 +1005,8 @@ void pollResetButton() {
 // ============================================================================
 void setup() {
   Serial.begin(115200);
-  delay(800);
+  // Wait for VINDRIKTNING +5V rail & PM1006 fan inrush to stabilize on cold power-up
+  delay(1200);
   Serial.println("\n=== IKEA VINDRIKTNING ESP32-C3 WeeWX Bridge ===");
 
   pinMode(PIN_RESET_BUTTON, INPUT_PULLUP);
@@ -1004,9 +1030,11 @@ void setup() {
 
   sensor.begin(Serial1, PIN_PM1006_RX, PIN_PM1006_TX);
 
-  // Initialize Wi-Fi before reading MAC for Hostname & AP SSID
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  // Initialize Wi-Fi cleanly in STA mode (no redundant AP_STA -> STA switch on boot)
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
+  WiFi.setSleep(false);
   buildDeviceIds();
   WiFi.setHostname(deviceHostname);
   connectWifiSta();
@@ -1028,12 +1056,33 @@ void loop() {
   }
   server.handleClient();
 
-  // 4. Periodically retry Wi-Fi STA if configured but currently disconnected
+  // 4. Wi-Fi connection monitor: non-blocking retries + auto-reopen SoftAP after 1 min offline
   unsigned long now = millis();
-  if (strlen(cfg.wifiSsid) > 0 && WiFi.status() != WL_CONNECTED) {
-    if (now - lastWifiRetryMs >= WIFI_RETRY_INTERVAL) {
+  if (WiFi.status() == WL_CONNECTED) {
+    if (wifiDisconnectedSinceMs != 0 || apModeActive || !mdnsStarted) {
+      onWifiConnected();
+    }
+  } else if (strlen(cfg.wifiSsid) == 0) {
+    startApMode();
+  } else {
+    if (wifiDisconnectedSinceMs == 0) {
+      wifiDisconnectedSinceMs = now;
       lastWifiRetryMs = now;
-      connectWifiSta(10000);
+      Serial.println("[WiFi] Connection lost; starting 60s offline countdown...");
+    }
+
+    // Re-open SoftAP if offline continuously for >= 1 minute
+    if (!apModeActive && (now - wifiDisconnectedSinceMs >= WIFI_OFFLINE_AP_MS)) {
+      Serial.println("[WiFi] Offline for >= 60s -> Re-opening SoftAP setup hotspot!");
+      startApMode();
+    }
+
+    // Non-blocking STA reconnect attempts (skip if a user is actively connected to SoftAP)
+    unsigned long retryGap = apModeActive ? 60000UL : WIFI_RETRY_INTERVAL;
+    if ((!apModeActive || WiFi.softAPgetStationNum() == 0) &&
+        (now - lastWifiRetryMs >= retryGap)) {
+      lastWifiRetryMs = now;
+      beginWifiStaAttempt();
     }
   }
 
