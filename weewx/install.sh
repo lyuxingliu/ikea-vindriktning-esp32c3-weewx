@@ -104,11 +104,11 @@ if os.path.isfile(bt_skin):
     bt = ConfigObj(bt_skin, encoding="utf-8")
     extras = bt.get("Extras", {})
     obs = extras.get("station_observations")
-    if isinstance(obs, list) and "pm2_5" not in obs:
-        obs.append("pm2_5")
+    if isinstance(obs, list) and not any("pm2_5" in x for x in obs):
+        obs.append("pm2_5(data_binding=wx_binding)")
         extras["station_observations"] = obs
         bt.write()
-        print("Added pm2_5 to Belchertown station_observations.")
+        print("Added pm2_5(data_binding=wx_binding) to Belchertown station_observations.")
 PYEOF
 
 echo "[4/6] Checking firewall (UFW) ..."

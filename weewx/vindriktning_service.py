@@ -42,7 +42,16 @@ class VindriktningService(StdService):
         self._latest_pm25 = None
         self._latest_timestamp = 0.0
 
-        self._server = self._start_http_server()
+        self._server = None
+        if isinstance(engine, weewx.engine.DummyEngine):
+            log.info("VindriktningService running under DummyEngine; skipping HTTP listener.")
+            return
+
+        try:
+            self._server = self._start_http_server()
+        except OSError as exc:
+            log.warning("VindriktningService could not bind %s:%d (%s)", self.bind_address, self.port, exc)
+            return
 
         self.bind(weewx.NEW_LOOP_PACKET, self._on_new_loop_packet)
         self.bind(weewx.NEW_ARCHIVE_RECORD, self._on_new_archive_record)
