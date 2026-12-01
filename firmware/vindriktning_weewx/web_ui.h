@@ -153,7 +153,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </div>
       <div class="row" style="margin-top:0">
         <button class="sec" id="btnCheckUpdate" type="button">立即檢查新版韌體</button>
-        <button id="btnOneClickOta" type="button">一鍵線上更新 (GitHub)</button>
+        <button id="btnOneClickOta" class="hidden" type="button">一鍵線上更新 (GitHub)</button>
       </div>
       <p class="hint">
         手動更新說明：前往 GitHub Releases（<a href="https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest" target="_blank" rel="noopener" style="color:var(--accent)">https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest</a>）下載最新版 <code>vindriktning_weewx.ino.bin</code>（請勿下載 <code>merged.bin</code>），再於下方選取檔案上傳。
@@ -262,9 +262,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
         ? ('有新版 v' + d.latest_fw)
         : (d.latest_fw ? ('已是最新 (v' + d.latest_fw + ')') : d.update_status);
       $('otaWarn').classList.toggle('hidden', !d.update_available);
+      $('btnOneClickOta').classList.toggle('hidden', !d.update_available);
       if (d.update_available) {
         $('otaNewVer').textContent = 'v' + d.latest_fw;
         $('otaCurVer').textContent = d.fw;
+        $('btnOneClickOta').textContent = '一鍵線上更新至 v' + d.latest_fw + ' (GitHub)';
       }
 
       if (!formLoaded) {
