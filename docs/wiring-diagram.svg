@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 660" width="1000" height="660" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <style>
+      .title { font-size: 20px; font-weight: 700; fill: #f8fafc; }
+      .sub { font-size: 13px; fill: #94a3b8; }
+      .board-title { font-size: 15px; font-weight: 700; fill: #f8fafc; }
+      .pin-lbl { font-size: 11.5px; font-weight: 700; fill: #f1f5f9; }
+      .pin-dim { font-size: 10.5px; fill: #94a3b8; }
+      .wire-lbl { font-size: 11px; font-weight: 700; }
+      .note { font-size: 12px; fill: #cbd5e1; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1000" height="660" rx="14" fill="#0f172a"/>
+  <text x="28" y="36" class="title">IKEA E2104 VINDRIKTNING ↔ SuperMini ESP32-C3 實體接點位置與接線圖</text>
+  <text x="28" y="56" class="sub">右側為 SuperMini ESP32-C3 實體正視腳位排列（USB-C 朝上）• 電阻可使用 330Ω ~ 2kΩ（2kΩ 亮度較柔和且安全）</text>
+
+  <!-- ================= LEFT: IKEA E2104 VINDRIKTNING PCB ================= -->
+  <rect x="30" y="80" width="350" height="445" rx="12" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+  <text x="48" y="108" class="board-title">IKEA E2104 VINDRIKTNING 主板</text>
+  <text x="48" y="126" class="pin-dim">拆開背蓋 4 顆螺絲即可見測試焊點與正面 LED</text>
+
+  <!-- USB-C Port -->
+  <rect x="48" y="142" width="108" height="30" rx="5" fill="#334155" stroke="#64748b"/>
+  <text x="64" y="161" class="pin-lbl">USB-C 5V IN</text>
+
+  <!-- PM1006 Connector -->
+  <rect x="172" y="142" width="190" height="58" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="184" y="164" class="pin-lbl" fill="#38bdf8">Cubic PM1006 感測器</text>
+  <text x="184" y="182" class="pin-dim">透過排線連至主板 REST (UART TX)</text>
+
+  <!-- Back Test Pads Strip (Physical row on IKEA PCB) -->
+  <rect x="48" y="218" width="314" height="106" rx="8" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+  <text x="60" y="238" class="pin-lbl" fill="#fde047">主板背面測試焊點區（Test Pads）</text>
+  <text x="60" y="254" class="pin-dim">焊點旁皆有絲印文字標示：GND / +5V / REST</text>
+
+  <!-- Test Pad Circles -->
+  <circle cx="95" cy="288" r="11" fill="#ef4444" stroke="#fecaca" stroke-width="2"/>
+  <text x="82" y="314" class="pin-lbl">+5V</text>
+
+  <circle cx="170" cy="288" r="11" fill="#111827" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="155" y="314" class="pin-lbl">GND</text>
+
+  <circle cx="245" cy="288" r="11" fill="#f59e0b" stroke="#fde68a" stroke-width="2"/>
+  <text x="228" y="314" class="pin-lbl">REST</text>
+
+  <circle cx="320" cy="288" r="8" fill="#334155" stroke="#64748b"/>
+  <text x="303" y="314" class="pin-dim">其他(空)</text>
+
+  <!-- Front Panel LEDs Section -->
+  <rect x="48" y="342" width="314" height="164" rx="8" fill="#0f172a" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="60" y="362" class="pin-lbl" fill="#86efac">正面指示燈焊點（切斷原廠 MCU 側！）</text>
+  <text x="60" y="378" class="pin-dim">請先拆下原廠 LED 串聯電阻或切斷下圖紅色 ✕ 處</text>
+
+  <!-- IKEA MCU box -->
+  <rect x="60" y="394" width="76" height="94" rx="5" fill="#334155" stroke="#64748b"/>
+  <text x="72" y="436" class="pin-dim" fill="#e2e8f0">IKEA</text>
+  <text x="72" y="452" class="pin-dim" fill="#e2e8f0">原廠MCU</text>
+
+  <!-- Cut X marks -->
+  <line x1="136" y1="414" x2="188" y2="414" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="154" y="419" font-size="14" font-weight="700" fill="#ef4444">✕</text>
+
+  <line x1="136" y1="450" x2="188" y2="450" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="154" y="455" font-size="14" font-weight="700" fill="#ef4444">✕</text>
+
+  <line x1="136" y1="480" x2="188" y2="480" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="154" y="485" font-size="14" font-weight="700" fill="#ef4444">✕</text>
+
+  <!-- LED Pads -->
+  <circle cx="204" cy="414" r="9" fill="#22c55e" stroke="#bbf7d0" stroke-width="2"/>
+  <text x="220" y="418" class="pin-lbl" fill="#86efac">綠燈 LED+ (離線閃爍)</text>
+
+  <circle cx="204" cy="450" r="9" fill="#eab308" stroke="#fef08a" stroke-width="2"/>
+  <text x="220" y="454" class="pin-lbl" fill="#fde047">黃燈 LED+ (更新閃爍)</text>
+
+  <circle cx="204" cy="480" r="7" fill="#7f1d1d" stroke="#ef4444"/>
+  <text x="220" y="484" class="pin-dim">紅燈 (不使用/保持斷開)</text>
+
+  <!-- ================= RIGHT: SuperMini ESP32-C3 EXACT PINOUT ================= -->
+  <rect x="640" y="80" width="330" height="445" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="688" y="108" class="board-title">SuperMini ESP32-C3（正面朝上）</text>
+  <text x="720" y="126" class="pin-dim">實體雙排腳位順序（USB-C 朝上）</text>
+
+  <!-- USB-C Top -->
+  <rect x="765" y="138" width="80" height="24" rx="4" fill="#94a3b8"/>
+  <text x="783" y="154" font-size="11" font-weight="700" fill="#0f172a">USB-C</text>
+
+  <!-- PCB Inner Outline -->
+  <rect x="700" y="162" width="210" height="340" rx="8" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+
+  <!-- Chip & Buttons in center -->
+  <rect x="768" y="248" width="74" height="64" rx="5" fill="#1e293b" stroke="#475569"/>
+  <text x="777" y="278" class="pin-lbl">ESP32</text>
+  <text x="788" y="294" class="pin-dim">-C3</text>
+
+  <!-- BOOT & RST buttons -->
+  <rect x="758" y="340" width="94" height="32" rx="5" fill="#334155" stroke="#22c55e"/>
+  <text x="766" y="355" font-size="10.5" font-weight="700" fill="#86efac">BOOT (GPIO 9)</text>
+  <text x="768" y="367" font-size="9.5" fill="#cbd5e1">5s改密 / 10s重置</text>
+
+  <rect x="772" y="384" width="66" height="24" rx="5" fill="#334155" stroke="#64748b"/>
+  <text x="794" y="400" font-size="10.5" font-weight="700" fill="#e2e8f0">RST</text>
+
+  <!-- Onboard Blue LED -->
+  <circle cx="805" cy="434" r="6" fill="#38bdf8" stroke="#bae6fd" stroke-width="1.5"/>
+  <text x="768" y="454" font-size="10" fill="#94a3b8">板載藍燈 (GPIO 8)</text>
+
+  <!-- LEFT COLUMN PINS (Top to bottom: 5, 6, 7, 8, 9, 10, 20, 21) -->
+  <!-- Pin 1: GPIO 5 -->
+  <circle cx="716" cy="195" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="199" class="pin-dim">5</text>
+  <!-- Pin 2: GPIO 6 (GREEN LED) -->
+  <circle cx="716" cy="235" r="8" fill="#22c55e" stroke="#bbf7d0" stroke-width="2"/>
+  <text x="729" y="239" class="pin-lbl" fill="#86efac">6</text>
+  <!-- Pin 3: GPIO 7 (YELLOW LED) -->
+  <circle cx="716" cy="275" r="8" fill="#eab308" stroke="#fef08a" stroke-width="2"/>
+  <text x="729" y="279" class="pin-lbl" fill="#fde047">7</text>
+  <!-- Pin 4: GPIO 8 -->
+  <circle cx="716" cy="315" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="319" class="pin-dim">8</text>
+  <!-- Pin 5: GPIO 9 -->
+  <circle cx="716" cy="355" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="359" class="pin-dim">9</text>
+  <!-- Pin 6: GPIO 10 -->
+  <circle cx="716" cy="395" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="399" class="pin-dim">10</text>
+  <!-- Pin 7: GPIO 20 -->
+  <circle cx="716" cy="435" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="439" class="pin-dim">20</text>
+  <!-- Pin 8: GPIO 21 -->
+  <circle cx="716" cy="475" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="729" y="479" class="pin-dim">21</text>
+
+  <!-- RIGHT COLUMN PINS (Top to bottom: 5V, GND, 3V3, 4, 3, 2, 1, 0) -->
+  <!-- Pin 1: 5V -->
+  <circle cx="894" cy="195" r="8" fill="#ef4444" stroke="#fecaca" stroke-width="2"/>
+  <text x="866" y="199" class="pin-lbl" fill="#fca5a5">5V</text>
+  <!-- Pin 2: GND -->
+  <circle cx="894" cy="235" r="8" fill="#111827" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="854" y="239" class="pin-lbl">GND</text>
+  <!-- Pin 3: 3V3 -->
+  <circle cx="894" cy="275" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="859" y="279" class="pin-dim">3V3</text>
+  <!-- Pin 4: GPIO 4 (PM1006 RX) -->
+  <circle cx="894" cy="315" r="8" fill="#f59e0b" stroke="#fde68a" stroke-width="2"/>
+  <text x="873" y="319" class="pin-lbl" fill="#fde68a">4</text>
+  <!-- Pin 5: GPIO 3 -->
+  <circle cx="894" cy="355" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="874" y="359" class="pin-dim">3</text>
+  <!-- Pin 6: GPIO 2 -->
+  <circle cx="894" cy="395" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="874" y="399" class="pin-dim">2</text>
+  <!-- Pin 7: GPIO 1 -->
+  <circle cx="894" cy="435" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="874" y="439" class="pin-dim">1</text>
+  <!-- Pin 8: GPIO 0 -->
+  <circle cx="894" cy="475" r="7" fill="#334155" stroke="#64748b"/>
+  <text x="874" y="479" class="pin-dim">0</text>
+
+  <!-- ================= WIRES ================= -->
+  <!-- +5V (Red): IKEA +5V -> route over top -> ESP32 Right Pin 1 (5V) -->
+  <path d="M 95 277 L 95 195 L 615 195 L 615 118 L 938 118 L 938 195 L 902 195" stroke="#ef4444" stroke-width="3.5" fill="none"/>
+  <rect x="442" y="183" width="94" height="22" rx="4" fill="#0f172a"/>
+  <text x="452" y="198" class="wire-lbl" fill="#f87171">+5V → 5V (右1)</text>
+
+  <!-- GND (Gray): IKEA GND -> route -> ESP32 Right Pin 2 (GND) -->
+  <path d="M 170 277 L 170 215 L 600 215 L 600 508 L 938 508 L 938 235 L 902 235" stroke="#94a3b8" stroke-width="3.5" fill="none"/>
+  <rect x="438" y="204" width="106" height="22" rx="4" fill="#0f172a"/>
+  <text x="446" y="219" class="wire-lbl" fill="#e2e8f0">GND → GND (右2)</text>
+
+  <!-- REST (Orange): IKEA REST -> ESP32 Right Pin 4 (GPIO 4) -->
+  <path d="M 245 277 L 245 262 L 585 262 L 585 495 L 926 495 L 926 315 L 902 315" stroke="#f59e0b" stroke-width="3.5" fill="none"/>
+  <rect x="424" y="250" width="134" height="22" rx="4" fill="#0f172a"/>
+  <text x="431" y="265" class="wire-lbl" fill="#fbbf24">REST → GPIO 4 (右4)</text>
+
+  <!-- Green LED (Green): IKEA Green LED+ -> 330~2k resistor -> ESP32 Left Pin 2 (GPIO 6) -->
+  <path d="M 204 405 L 204 395 L 430 395 L 430 235 L 460 235 M 550 235 L 708 235" stroke="#22c55e" stroke-width="3.5" fill="none"/>
+  <rect x="460" y="222" width="90" height="26" rx="5" fill="#1e293b" stroke="#22c55e" stroke-width="2"/>
+  <text x="472" y="239" class="wire-lbl" fill="#86efac">330Ω~2kΩ</text>
+  <text x="556" y="228" class="wire-lbl" fill="#86efac">左2 (GPIO 6)</text>
+
+  <!-- Yellow LED (Yellow): IKEA Yellow LED+ -> 330~2k resistor -> ESP32 Left Pin 3 (GPIO 7) -->
+  <path d="M 204 450 L 445 450 L 445 275 L 460 275 M 550 275 L 708 275" stroke="#eab308" stroke-width="3.5" fill="none"/>
+  <rect x="460" y="262" width="90" height="26" rx="5" fill="#1e293b" stroke="#eab308" stroke-width="2"/>
+  <text x="472" y="279" class="wire-lbl" fill="#fde047">330Ω~2kΩ</text>
+  <text x="556" y="268" class="wire-lbl" fill="#fde047">左3 (GPIO 7)</text>
+
+  <!-- ================= FOOTER NOTES ================= -->
+  <rect x="30" y="542" width="940" height="102" rx="10" fill="#1e293b" stroke="#334155"/>
+  <text x="48" y="566" class="note" fill="#fde047" font-weight="700">⚠ 接點與電阻重點說明：</text>
+  <text x="48" y="588" class="note">1. 沒有 330Ω 時可改用 2kΩ 電阻（電流約 0.6 mA，對 ESP32-C3 完全安全且夜間亮度柔和；若想更亮可用兩顆 2kΩ 並聯成 1kΩ）。</text>
+  <text x="48" y="609" class="note">2. SuperMini ESP32-C3 正視（USB-C 朝上）：右排第 1 腳=5V、第 2 腳=GND、第 4 腳=GPIO 4；左排第 2 腳=GPIO 6、第 3 腳=GPIO 7。</text>
+  <text x="48" y="630" class="note">3. 透過 USB 燒錄前請先斷開 +5V；接正面 LED 前請先拆下原廠 LED 限流電阻（紅 ✕ 處），避免原廠 MCU 干擾。</text>
+</svg>

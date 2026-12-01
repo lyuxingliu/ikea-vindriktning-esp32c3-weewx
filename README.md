@@ -1,0 +1,130 @@
+# IKEA E2104 VINDRIKTNING → SuperMini ESP32-C3 → WeeWX
+
+將 **IKEA E2104 VINDRIKTNING** 空氣品質感測器（Cubic PM1006）透過 **SuperMini ESP32-C3** 讀取即時 PM2.5 數值，並推送至 **WeeWX** 氣象站顯示與記錄。
+
+## 功能特色
+
+- **即時空氣品質監測**：透過 UART（9600 8N1）唯讀監聽 PM1006 20-byte 封包與 Checksum 校驗，計算移動平均 PM2.5（µg/m³）。
+- **初始 AP 熱點配網**：未設定 Wi-Fi（或連線逾時）時自動啟動 WPA2-PSK 熱點 `VINDRIKTNING-Setup-XXXX` 與 Captive Portal。
+- **Web 管理介面與登入認證**：
+  - 即時 PM2.5 儀表板、Wi-Fi 掃描與設定、WeeWX 伺服器與 Token 設定、密碼修改。
+  - 預設帳號：`admin` / 預設密碼：`Vindriktning@2026`（首次登入會提示立即變更）。
+- **硬體按鈕重置密碼**：長按 SuperMini ESP32-C3 板載 **`BOOT` 按鈕（GPIO 9）**
+  - 按住 **5 秒**：重置登入密碼回預設值（LED 快閃 6 次）。
+  - 按住 **10 秒**：完整還原出廠設定（清除 Wi-Fi、WeeWX 與密碼並重啟）。
+- **線上韌體更新（Web OTA）與自動版本檢查**：
+  - 採用 `1.9 MB × 2` 雙 OTA 分區（`partitions.csv`），可於 Web UI 直接上傳新版 `vindriktning_weewx.ino.bin` 進行安全 OTA 更新（具 Session + CSRF 驗證與 ESP32 檔頭檢查）。
+  - 每 6 小時自動檢查 GitHub Releases 最新版本；有新版時自動閃黃燈提醒，不進行無人值守靜默刷機以確保安全與穩定。
+- **VINDRIKTNING 正面 LED 狀態顯示**：
+  - **正常運作**：全部熄滅（不顯示燈號）。
+  - **無法連上網路／AP 模式**：閃爍綠燈（`GPIO 6`）。
+  - **偵測到新版韌體**：閃爍黃燈（`GPIO 7`）。
+- **資訊安全強化**：PBKDF2-HMAC-SHA256 密碼雜湊、固定時間比對、`HttpOnly; SameSite=Strict` Session Cookie、CSRF Token 防護、登入失敗鎖定、嚴格輸入驗證與 CSP 標頭。詳見 [資安檢查報告](docs/SECURITY_AUDIT.md)。
+- **WeeWX 原生整合**：透過 `VindriktningService`（`StdService`）將 `pm2_5` 直接寫入 WeeWX LOOP/ARCHIVE 封包與資料庫（支援 SQLite 與 MySQL，以及 Seasons / Belchertown 佈景主題）。
+
+---
+
+## 專案結構
+
+```text
+.
+├── docs/
+│   ├── wiring-diagram.svg          # SuperMini ESP32-C3 ↔ VINDRIKTNING 接線圖
+│   ├── WIRING.md                   # 詳細接線與安全說明
+│   └── SECURITY_AUDIT.md           # ESP32-C3 韌體資訊安全檢查報告
+├── firmware/
+│   ├── vindriktning_weewx/         # Arduino ESP32-C3 韌體原始碼與 partitions.csv
+│   ├── build/
+│   │   ├── vindriktning_weewx.ino.merged.bin  # 初次 USB 燒錄用（位址 0x0）
+│   │   └── vindriktning_weewx.ino.bin         # 線上 Web OTA 更新用
+│   ├── flash_com3.bat              # Windows COM3 一鍵燒錄腳本（含自動檢查／安裝引導）
+│   └── platformio.ini              # PlatformIO 設定檔（可選）
+└── weewx/
+    ├── vindriktning_service.py     # WeeWX StdService（HTTP JSON 接收端）
+    ├── install.sh                  # Ubuntu WeeWX 自動部署腳本
+    └── weewx_snippet.conf          # WeeWX 手動設定參考範例
+```
+
+---
+
+## 完整安裝指南
+
+### 步驟 1：硬體接線
+詳細說明請參閱 [docs/WIRING.md](docs/WIRING.md)。
+
+![Wiring Diagram](docs/wiring-diagram.svg)
+
+| IKEA VINDRIKTNING 焊點 | SuperMini ESP32-C3（正視 USB-C 朝上） | 說明 |
+| :--- | :--- | :--- |
+| **`+5V`** | **`5V`**（右排第 1 腳） | 5V 供電（**USB 燒錄時請務必先斷開**） |
+| **`GND`** | **`GND`**（右排第 2 腳） | 共地 |
+| **`REST`** | **`GPIO 4`**（右排第 4 腳，`UART1 RX`） | PM1006 3.3V UART TX（9600 bps, 8N1） |
+| **正面綠燈陽極 (`Green LED+`)** | **`GPIO 6`**（左排第 2 腳，串接 `330Ω ~ 2kΩ` 電阻） | 無法連網／AP 模式閃綠燈（正常運作熄滅） |
+| **正面黃燈陽極 (`Yellow LED+`)** | **`GPIO 7`**（左排第 3 腳，串接 `330Ω ~ 2kΩ` 電阻） | 有新版韌體閃黃燈（正常運作熄滅） |
+
+> [!WARNING]
+> 1. **切勿同時插著 VINDRIKTNING 與 ESP32-C3 的兩條 USB-C 電源線**；燒錄前請先斷開 `+5V`。
+> 2. 接線至正面綠／黃燈前，請先**移除 IKEA 原廠主控晶片通往 LED 的限流電阻（或切斷原廠 MCU 銅箔）**，避免原廠晶片持續亮燈並與 ESP32-C3 腳位衝突。
+
+---
+
+### 步驟 2：初次燒錄 SuperMini ESP32-C3（USB / COM3）
+
+- **方式 A：免安裝 Python（推薦，使用 Chrome / Edge 瀏覽器）**
+  1. 開啟官方網頁燒錄工具：[Espressif ESP Tool JS](https://espressif.github.io/esptool-js/)
+  2. 點擊 **Connect** 並選擇 `COM3`（若無法連線：按住板子上的 **BOOT** → 按一下 **RST** → 放開 **BOOT**）。
+  3. Flash Address 填入 **`0x0`**，檔案選擇 `firmware/build/vindriktning_weewx.ino.merged.bin`。
+  4. 點擊 **Program**，完成後按一下 **RST** 鍵（或重新插拔 USB）。
+
+- **方式 B：Windows 一鍵燒錄腳本**
+  - 雙擊執行 `firmware\flash_com3.bat`。
+  - 若電腦尚未安裝 Python / `pip` / `esptool`，腳本會自動提示並詢問是否透過 `winget` 自動安裝 Python 3.12 與 `esptool`，或直接開啟免安裝網頁燒錄工具。
+
+- **後續線上韌體更新（Web OTA）**
+  - 完成初次燒錄後，日後升級只需登入 ESP32-C3 網頁介面 → **線上韌體更新 (Web OTA)** → 上傳 `firmware/build/vindriktning_weewx.ino.bin` 即可（**請勿上傳 `merged.bin`**）。
+
+---
+
+### 步驟 3：部署 WeeWX 端接收服務（Ubuntu）
+
+在您的 WeeWX 主機上執行自動安裝腳本：
+```bash
+git clone https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx.git
+cd ikea-vindriktning-esp32c3-weewx/weewx
+sudo bash install.sh
+```
+腳本會自動完成：
+1. 安裝 `vindriktning_service.py` 至 WeeWX `user` 目錄（自動偵測 WeeWX 4 / 5）。
+2. 確認 WeeWX 資料庫（SQLite / MySQL）已具備 `pm2_5` 欄位，若無則自動新增。
+3. 產生隨機 **Bearer API Token** 並自動備份／更新 `/etc/weewx/weewx.conf`（註冊 `VindriktningService`）。
+4. 若有安裝 Belchertown 佈景主題，自動將 `pm2_5` 加入 `station_observations`（Seasons 佈景主題原生已包含 `pm2_5`）。
+5. 放行 UFW Port `8088`（若 UFW 已啟用）、重啟 `weewx` 服務並驗證 `/health` 端點。
+
+安裝完成後請記下終端機顯示的 **`WeeWX API Endpoint`** 與 **`WeeWX Bearer Token`**。
+
+---
+
+### 步驟 4：初始熱點連線與設定
+
+1. 通電啟動後，VINDRIKTNING 綠燈（及板載藍燈）會閃爍，表示進入 AP 配網模式。
+2. 使用手機或電腦連上 Wi-Fi 熱點：`VINDRIKTNING-Setup-XXXX`（預設密碼：`Vindriktning1234`）。
+3. 開啟瀏覽器前往 `http://192.168.4.1/`（或由 Captive Portal 自動彈出）。
+4. 使用預設帳密登入：
+   - 帳號：`admin`
+   - 密碼：`Vindriktning@2026`（**登入後請立即修改密碼**）
+5. 於介面中設定：
+   - **Wi-Fi 網路設定**：點「掃描附近 Wi-Fi」選擇家中無線網路並輸入密碼。
+   - **WeeWX 伺服器設定**：填入您的 WeeWX 主機 IP（`<WEEWX_SERVER_IP>`）、Port `8088`、路徑 `/api/v1/airquality`、與步驟 3 取得的 **Bearer Token**，點擊「儲存」並按「立即推送測試」。
+6. 連上家中 Wi-Fi 後，初始熱點會自動關閉，正面 LED 熄滅進入正常監測運作。
+
+---
+
+## LED 燈號與按鈕操作對照
+
+| 狀態／操作 | VINDRIKTNING 正面燈號 | 說明 |
+| :--- | :--- | :--- |
+| 正常運作（已連網且為最新韌體） | **全部熄滅** | 不顯示燈號，靜默推送 PM2.5 至 WeeWX |
+| 無法連上網路／AP 配網模式 | **閃爍綠燈**（0.5 秒） | 請連線至 `VINDRIKTNING-Setup-XXXX` 設定 Wi-Fi |
+| 偵測到 GitHub 新版韌體 | **閃爍黃燈**（0.8 秒） | 登入 Web UI 透過 Web OTA 上傳新版 `.ino.bin` |
+| 長按板載 `BOOT` 鍵 **5 秒** | 綠＋黃燈快閃 6 次 | 重置 Web 登入密碼回預設值（保留 Wi-Fi 設定） |
+| 長按板載 `BOOT` 鍵 **10 秒** | 綠＋黃燈快閃 12 次 | 完整還原出廠設定並重啟進入 AP 模式 |

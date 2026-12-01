@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# PlatformIO / IDE
+.pio/
+.vscode/
+*.swp
+.DS_Store
+
+# Keep compiled merged binary (USB flash) and app binary (Web OTA), ignore intermediate artifacts
+firmware/build/*
+!firmware/build/vindriktning_weewx.ino.merged.bin
+!firmware/build/vindriktning_weewx.ino.bin
+firmware/vindriktning_weewx/build/
