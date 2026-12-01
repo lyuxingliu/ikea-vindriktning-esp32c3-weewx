@@ -1,5 +1,7 @@
 # IKEA E2104 VINDRIKTNING → SuperMini ESP32-C3 → WeeWX
 
+**繁體中文** | [English](README.en.md)
+
 將 **IKEA E2104 VINDRIKTNING** 空氣品質感測器（Cubic PM1006）透過 **SuperMini ESP32-C3** 讀取即時 PM2.5 數值，並推送至 **WeeWX** 氣象站顯示與記錄。
 
 ## 功能特色
