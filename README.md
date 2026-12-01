@@ -164,3 +164,18 @@ sudo bash install.sh
 | 無法連上網路／AP 配網模式 | **慢速閃爍**（0.5 秒） | 請連線至 `VINDRIKTNING-Setup-XXXX` 設定 Wi-Fi |
 | 長按板載 `BOOT` 鍵 **5 秒** | 快閃 6 次 | 重置 Web 登入密碼回預設值（保留 Wi-Fi 設定） |
 | 長按板載 `BOOT` 鍵 **10 秒** | 快閃 12 次 | 完整還原出廠設定並重啟進入 AP 模式 |
+
+---
+
+## 未來更新方向 (Roadmap)
+
+1. **ESP32-C3 全接管模式（取代原廠 `ES7P001FGSA`）**
+   - 移除或停用原廠 MCU 後，由 ESP32-C3 主動發送 UART 指令輪詢 PM1006，並透過 3 支 GPIO 直接驅動正面綠／黃／紅三色 LED：可同時保留三色空氣品質顯示、支援 **PWM 夜間調光／排程關燈**、自訂 PM2.5 燈色門檻、異常狀態閃燈提醒，並可控制風扇間歇靜音運轉。
+2. **進階安全強化**
+   - GitHub 一鍵線上更新加入 **SHA-256 雜湊校驗** 與 **TLS Root CA 憑證驗證**。
+   - 支援 **MQTT over TLS** 推送，結合 Belchertown WebSocket 實現網頁秒級即時更新（免等待 5 分鐘 Archive 週期）。
+   - 提供進階 **ESP32 Flash Encryption / NVS Encryption** 啟用指南。
+3. **環境感測器擴充**
+   - 利用 SuperMini ESP32-C3 閒置 I2C 腳位外接 **SHT40 / BME280 / SCD41**，同步上報室內溫度、濕度與 CO₂ 濃度至 WeeWX。
+4. **WeeWX 標準擴充套件封裝**
+   - 將 `weewx/` 封裝為標準 `weectl extension install` 安裝包，並自動處理 Belchertown / Seasons 標籤與多台感測器設定。

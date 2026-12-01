@@ -115,3 +115,18 @@ The installer prints your **`WeeWX API Endpoint`** and **`WeeWX Bearer Token`**.
    weewx.units.obs_group_dict['pm2_5_2'] = 'group_concentration'
    ```
 4. Add `pm2_5_2(data_binding=wx_binding)` to Belchertown `skin.conf` (`station_observations` & `[Labels]`) and `[[[pm2_5_2]]]` to `graphs.conf`, then run `sudo systemctl restart weewx`.
+
+---
+
+## Roadmap
+
+1. **Full ESP32-C3 Takeover Mode (Replacing Stock `ES7P001FGSA`)**
+   - Remove/disable the stock MCU so ESP32-C3 actively polls PM1006 and directly drives the 3 front LEDs (Green/Yellow/Red) via GPIO: enables custom PM2.5 thresholds, **PWM night dimming / scheduled off**, status blink alerts alongside air-quality colors, and quiet intermittent fan control.
+2. **Enhanced Security & Real-Time Streaming**
+   - Add **SHA-256 checksum verification** and **TLS Root CA pinning** for one-click GitHub OTA updates.
+   - Add **MQTT over TLS** publishing for live real-time updates in Belchertown (no 5-minute archive delay).
+   - Provide an optional **ESP32 Flash / NVS Encryption** guide.
+3. **Additional I2C Sensors**
+   - Support optional **SHT40 / BME280 / SCD41** sensors on spare SuperMini ESP32-C3 I2C pins to report indoor temperature, humidity, and CO₂ to WeeWX.
+4. **Standard WeeWX Extension Packaging**
+   - Package `weewx/` as a standard `weectl extension install` archive with automated Belchertown/Seasons labels and multi-sensor setup.
