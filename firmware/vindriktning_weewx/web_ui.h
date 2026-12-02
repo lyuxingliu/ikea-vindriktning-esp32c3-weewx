@@ -228,7 +228,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
       uploading:'正在上傳韌體，請勿關閉電源...', pickBin:'僅接受 .bin 韌體檔案',
       wxNone:'尚未推送', wxOk:c=>'成功 (HTTP '+c+')', wxFail:c=>'失敗 (HTTP '+c+')',
       wxNoWifi:'Wi-Fi 尚未連線', wxNoSensor:'尚無有效感測器數值', wxBadCfg:'WeeWX 位址設定無效',
-      notChecked:'尚未檢查'
+      notChecked:'尚未檢查',
+      uDay:'日', uHour:'時', uMin:'分', uSec:'秒'
     },
     en: {
       reboot:'Reboot', logout:'Logout', loginTitle:'Sign In', username:'Username', password:'Password', loginBtn:'Login',
@@ -263,7 +264,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
       uploading:'Uploading firmware, do not power off...', pickBin:'Only .bin firmware files are accepted',
       wxNone:'Not pushed yet', wxOk:c=>'OK (HTTP '+c+')', wxFail:c=>'Failed (HTTP '+c+')',
       wxNoWifi:'Wi-Fi not connected', wxNoSensor:'No valid sensor reading', wxBadCfg:'Invalid WeeWX host/path',
-      notChecked:'Not checked yet'
+      notChecked:'Not checked yet',
+      uDay:'d', uHour:'h', uMin:'m', uSec:'s'
     }
   };
 
@@ -293,6 +295,20 @@ button:disabled{opacity:.5;cursor:not-allowed}
   function showMsg(el, text, ok) {
     el.textContent = text;
     el.className = 'msg ' + (ok ? 'msg-ok' : 'msg-err');
+  }
+
+  function formatUptime(totalSec) {
+    let s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const d = Math.floor(s / 86400); s %= 86400;
+    const h = Math.floor(s / 3600);  s %= 3600;
+    const m = Math.floor(s / 60);    s %= 60;
+    const pad = n => String(n).padStart(2, '0');
+    const parts = [];
+    if (d > 0) parts.push(d + t('uDay'));
+    if (d > 0 || h > 0) parts.push(h + t('uHour'));
+    if (d > 0 || h > 0 || m > 0) parts.push((parts.length ? pad(m) : m) + t('uMin'));
+    parts.push((parts.length ? pad(s) : s) + t('uSec'));
+    return parts.join(' ');
   }
 
   function showLogin(errText) {
@@ -350,7 +366,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       bad_cfg: t('wxBadCfg')
     };
     $('weewxState').textContent = wxMap[d.weewx_code] || t('wxNone');
-    $('sysInfo').textContent = 'v' + d.fw + ' / ' + d.uptime_sec + 's';
+    $('sysInfo').textContent = 'v' + d.fw + ' / ' + formatUptime(d.uptime_sec);
     $('otaFwNow').textContent = 'v' + d.fw;
     $('otaCheckState').textContent = d.update_available
       ? (t('newVerAvailable') + d.latest_fw)

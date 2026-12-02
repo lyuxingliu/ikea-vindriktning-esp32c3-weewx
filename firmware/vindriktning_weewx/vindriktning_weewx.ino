@@ -22,6 +22,7 @@
 #include <Update.h>
 #include <Preferences.h>
 #include <esp_task_wdt.h>
+#include <esp_timer.h>
 
 #include "config.h"
 #include "pm1006.h"
@@ -506,7 +507,10 @@ void handleStatus() {
   out += "\"latest_fw\":\"" + Security::jsonEscape(latestFirmwareVer) + "\",";
   out += "\"update_available\":" + String(updateAvailable ? "true" : "false") + ",";
   out += "\"update_status\":\"" + Security::jsonEscape(updateCheckStatus) + "\",";
-  out += "\"uptime_sec\":" + String(millis() / 1000UL);
+  char uptimeBuf[24];
+  snprintf(uptimeBuf, sizeof(uptimeBuf), "%llu",
+           static_cast<unsigned long long>(esp_timer_get_time() / 1000000LL));
+  out += "\"uptime_sec\":" + String(uptimeBuf);
   out += "}";
   sendJson(200, out);
 }
