@@ -66,8 +66,18 @@ constexpr unsigned long WIFI_RETRY_INTERVAL  = 20UL * 1000UL;  // Non-blocking S
 constexpr uint16_t    WEB_SERVER_PORT        = 80;
 constexpr uint16_t    DNS_PORT               = 53;
 
+// ============================================================================
+// Default TuyaLink (MQTT over TLS 8883) Configuration
+// ============================================================================
+constexpr const char* DEFAULT_TUYA_BROKER    = "m1.tuyaus.com";
+constexpr uint16_t    TUYA_MQTT_PORT         = 8883;
+constexpr const char* DEFAULT_TUYA_PROP      = "pm25_value";
+constexpr uint32_t    DEFAULT_TUYA_INTERVAL  = 60;   // seconds
+constexpr unsigned long TUYA_RECONNECT_MS    = 15UL * 1000UL;
+constexpr long        MIN_VALID_EPOCH        = 1700000000L;
+
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.4.3";
+constexpr const char* FIRMWARE_VERSION       = "1.5.0";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr const char* GITHUB_DOWNLOAD_PREFIX = "https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/download/";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours

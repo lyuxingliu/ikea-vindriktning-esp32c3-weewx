@@ -40,6 +40,8 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,san
 .kv .v{font-size:.95rem;font-weight:600;word-break:break-all}
 label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
 input,select{width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:.95rem}
+.chk{display:flex;align-items:center;gap:8px;margin:4px 0 8px;color:var(--text);font-size:.92rem;cursor:pointer}
+.chk input{width:auto;margin:0;accent-color:var(--accent)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
 button{padding:9px 14px;border-radius:8px;border:0;background:var(--accent);color:#0f172a;font-weight:600;cursor:pointer;font-size:.9rem}
 button.sec{background:#334155;color:var(--text)}
@@ -103,6 +105,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
         <div class="kv"><div class="k" data-i18n="kFrames">有效封包 / 校驗錯誤</div><div class="v" id="frameStats">--</div></div>
         <div class="kv"><div class="k" data-i18n="kWifi">主機 / Wi-Fi / IP</div><div class="v" id="wifiInfo">--</div></div>
         <div class="kv"><div class="k" data-i18n="kWeewx">WeeWX 推送狀態</div><div class="v" id="weewxState">--</div></div>
+        <div class="kv"><div class="k" data-i18n="kTuya">Tuya 塗鴉狀態</div><div class="v" id="tuyaState">--</div></div>
         <div class="kv"><div class="k" data-i18n="kSys">韌體版本 / 運行時間</div><div class="v" id="sysInfo">--</div></div>
       </div>
     </div>
@@ -147,6 +150,39 @@ button:disabled{opacity:.5;cursor:not-allowed}
         </div>
       </form>
       <div id="wxMsg" class="msg hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="tuyaTitle">塗鴉雲端設定 (TuyaLink)</h2>
+      <form id="tuyaForm">
+        <label class="chk">
+          <input id="tuyaEnabled" name="enabled" type="checkbox">
+          <span data-i18n="tuyaEnableLbl">啟用塗鴉 PM2.5 上報（MQTT over TLS 8883）</span>
+        </label>
+        <label for="tuyaBroker" data-i18n="tuyaBrokerLbl">塗鴉資料中心 (MQTT Broker)</label>
+        <select id="tuyaBroker" name="broker">
+          <option value="m1.tuyaus.com">Western America — m1.tuyaus.com</option>
+          <option value="m1-ueaz.tuyaus.com">Eastern America — m1-ueaz.tuyaus.com</option>
+          <option value="m1.tuyaeu.com">Central Europe — m1.tuyaeu.com</option>
+          <option value="m1-weaz.tuyaeu.com">Western Europe — m1-weaz.tuyaeu.com</option>
+          <option value="m1.tuyacn.com">China — m1.tuyacn.com</option>
+          <option value="m1.tuyain.com">India — m1.tuyain.com</option>
+        </select>
+        <label for="tuyaDevId" data-i18n="tuyaIdLbl">Device ID（塗鴉裝置 ID）</label>
+        <input id="tuyaDevId" name="device_id" maxlength="64" autocomplete="off">
+        <label for="tuyaSecret" data-i18n="tuyaSecretLbl">Device Secret（留空表示不變更現有金鑰）</label>
+        <input id="tuyaSecret" name="device_secret" type="password" maxlength="64" autocomplete="off">
+        <label for="tuyaProp" data-i18n="tuyaPropLbl">PM2.5 屬性識別碼 (Property Code)</label>
+        <input id="tuyaProp" name="prop_code" maxlength="64" value="pm25_value" required>
+        <label for="tuyaInterval" data-i18n="tuyaIntLbl">上報間隔 (秒，10–3600)</label>
+        <input id="tuyaInterval" name="interval" type="number" min="10" max="3600" value="60" required>
+        <div class="row">
+          <button type="submit" data-i18n="saveTuya">儲存 Tuya 設定</button>
+          <button class="sec" id="btnTuyaPush" type="button" data-i18n="tuyaPushNow">立即上報測試</button>
+        </div>
+      </form>
+      <div id="tuyaMsg" class="msg hidden"></div>
+      <p class="hint" data-i18n="tuyaHint">請於塗鴉開發者平台（platform.tuya.com）建立 TuyaLink 產品取得 Device ID 與 Device Secret，並在塗鴉智能 / Smart Life App 掃碼綁定。</p>
     </div>
 
     <div class="card">
@@ -200,12 +236,22 @@ button:disabled{opacity:.5;cursor:not-allowed}
       forgotHint:'忘記密碼？按住 ESP32-C3 開發板上的 BOOT 按鈕 5 秒即可重置為預設密碼（按住 10 秒將還原出廠設定）。',
       defPassWarn:'目前仍在使用預設密碼，為確保資訊安全，請儘速於下方「修改登入密碼」區塊變更密碼。',
       aqTitle:'即時空氣品質 (PM2.5)', waitingSensor:'等待感測器資料',
-      kRaw:'最新原始值', kSensor:'感測器狀態', kFrames:'有效封包 / 校驗錯誤', kWifi:'主機 / Wi-Fi / IP', kWeewx:'WeeWX 推送狀態', kSys:'韌體版本 / 運行時間',
+      kRaw:'最新原始值', kSensor:'感測器狀態', kFrames:'有效封包 / 校驗錯誤', kWifi:'主機 / Wi-Fi / IP', kWeewx:'WeeWX 推送狀態', kTuya:'Tuya 塗鴉狀態', kSys:'韌體版本 / 運行時間',
       wifiTitle:'Wi-Fi 網路設定', scanWifi:'掃描附近 Wi-Fi', selectWifi:'選擇掃描到的網路',
       wifiPassLbl:'Wi-Fi 密碼（留空表示不變更現有密碼）', saveWifi:'儲存並連線 Wi-Fi',
       weewxTitle:'WeeWX 伺服器設定', wxHostLbl:'WeeWX 主機 IP / Hostname', wxPortLbl:'連接埠 (Port)',
       wxPathLbl:'API 路徑', wxTokenLbl:'API Token (Bearer，留空表示不變更)', wxIntLbl:'推送間隔 (秒，10–3600)',
       saveWeewx:'儲存 WeeWX 設定', pushNow:'立即推送測試',
+      tuyaTitle:'塗鴉雲端設定 (TuyaLink)', tuyaEnableLbl:'啟用塗鴉 PM2.5 上報（MQTT over TLS 8883）',
+      tuyaBrokerLbl:'塗鴉資料中心 (MQTT Broker)', tuyaIdLbl:'Device ID（塗鴉裝置 ID）',
+      tuyaSecretLbl:'Device Secret（留空表示不變更現有金鑰）', tuyaPropLbl:'PM2.5 屬性識別碼 (Property Code)',
+      tuyaIntLbl:'上報間隔 (秒，10–3600)', saveTuya:'儲存 Tuya 設定', tuyaPushNow:'立即上報測試',
+      tuyaHint:'請於塗鴉開發者平台（platform.tuya.com）建立 TuyaLink 產品取得 Device ID 與 Device Secret，並在塗鴉智能 / Smart Life App 掃碼綁定。',
+      tuyaSecretSaved:'已儲存金鑰（留空保持不變）', tuyaSecretEmpty:'請輸入 Device Secret',
+      tuyaDisabled:'未啟用', tuyaNotCfg:'尚未填寫憑證', tuyaNoWifi:'Wi-Fi 未連線', tuyaNtp:'等待 NTP 校時',
+      tuyaConnecting:'連線中...', tuyaConnected:'已連線（等待上報）',
+      tuyaOk:v=>'已連線 (PM2.5=' + v + ')', tuyaAuthErr:c=>'認證失敗 (rc=' + c + ')',
+      tuyaTlsErr:'連線失敗（重試中）', tuyaPubErr:c=>'上報失敗 (code=' + c + ')',
       otaTitle:'線上韌體更新 (Web OTA)', kCurFw:'目前韌體版本', kLatestFw:'最新版本狀態',
       checkUpdate:'立即檢查新版韌體',
       manualOtaPre:'手動更新說明：前往 GitHub Releases（',
@@ -236,12 +282,22 @@ button:disabled{opacity:.5;cursor:not-allowed}
       forgotHint:'Forgot password? Hold the onboard BOOT button on ESP32-C3 for 5s to reset to default password (10s for full factory reset).',
       defPassWarn:'You are still using the default password. Please change it below in "Change Password" for security.',
       aqTitle:'Live Air Quality (PM2.5)', waitingSensor:'Waiting for sensor data',
-      kRaw:'Latest Raw', kSensor:'Sensor Status', kFrames:'Valid Frames / CRC Err', kWifi:'Host / Wi-Fi / IP', kWeewx:'WeeWX Push Status', kSys:'Firmware / Uptime',
+      kRaw:'Latest Raw', kSensor:'Sensor Status', kFrames:'Valid Frames / CRC Err', kWifi:'Host / Wi-Fi / IP', kWeewx:'WeeWX Push Status', kTuya:'Tuya Cloud Status', kSys:'Firmware / Uptime',
       wifiTitle:'Wi-Fi Settings', scanWifi:'Scan Nearby Wi-Fi', selectWifi:'Select a scanned network',
       wifiPassLbl:'Wi-Fi Password (leave blank to keep current)', saveWifi:'Save & Connect Wi-Fi',
       weewxTitle:'WeeWX Server Settings', wxHostLbl:'WeeWX Host IP / Hostname', wxPortLbl:'Port',
       wxPathLbl:'API Path', wxTokenLbl:'API Token (Bearer, leave blank to keep current)', wxIntLbl:'Push Interval (seconds, 10–3600)',
       saveWeewx:'Save WeeWX Settings', pushNow:'Test Push Now',
+      tuyaTitle:'Tuya Cloud Settings (TuyaLink)', tuyaEnableLbl:'Enable Tuya PM2.5 Reporting (MQTT over TLS 8883)',
+      tuyaBrokerLbl:'Tuya Data Center (MQTT Broker)', tuyaIdLbl:'Device ID',
+      tuyaSecretLbl:'Device Secret (leave blank to keep current)', tuyaPropLbl:'PM2.5 Property Code',
+      tuyaIntLbl:'Report Interval (seconds, 10–3600)', saveTuya:'Save Tuya Settings', tuyaPushNow:'Test Report Now',
+      tuyaHint:'Create a TuyaLink product on Tuya Developer Platform (platform.tuya.com) to obtain Device ID & Secret, then pair via Tuya Smart / Smart Life App QR code.',
+      tuyaSecretSaved:'Saved (leave blank to keep)', tuyaSecretEmpty:'Enter Device Secret',
+      tuyaDisabled:'Disabled', tuyaNotCfg:'Missing credentials', tuyaNoWifi:'Wi-Fi offline', tuyaNtp:'Waiting NTP sync',
+      tuyaConnecting:'Connecting...', tuyaConnected:'Online (idle)',
+      tuyaOk:v=>'Online (PM2.5=' + v + ')', tuyaAuthErr:c=>'Auth failed (rc=' + c + ')',
+      tuyaTlsErr:'Disconnected (retrying)', tuyaPubErr:c=>'Report error (code=' + c + ')',
       otaTitle:'Firmware Update (Web OTA)', kCurFw:'Current Version', kLatestFw:'Latest Release',
       checkUpdate:'Check for Updates',
       manualOtaPre:'Manual update: download the latest vindriktning_weewx.ino.bin (NOT merged.bin) from GitHub Releases (',
@@ -366,6 +422,20 @@ button:disabled{opacity:.5;cursor:not-allowed}
       bad_cfg: t('wxBadCfg')
     };
     $('weewxState').textContent = wxMap[d.weewx_code] || t('wxNone');
+    const tuyaMap = {
+      disabled: t('tuyaDisabled'),
+      not_cfg: t('tuyaNotCfg'),
+      no_wifi: t('tuyaNoWifi'),
+      ntp_wait: t('tuyaNtp'),
+      connecting: t('tuyaConnecting'),
+      connected: t('tuyaConnected'),
+      ok: I18N[lang].tuyaOk(d.tuya_detail),
+      auth_err: I18N[lang].tuyaAuthErr(d.tuya_detail),
+      tls_err: t('tuyaTlsErr'),
+      pub_err: I18N[lang].tuyaPubErr(d.tuya_detail)
+    };
+    $('tuyaState').textContent = tuyaMap[d.tuya_status] || t('tuyaDisabled');
+    $('tuyaSecret').placeholder = d.tuya_has_secret ? t('tuyaSecretSaved') : t('tuyaSecretEmpty');
     $('sysInfo').textContent = 'v' + d.fw + ' / ' + formatUptime(d.uptime_sec);
     $('otaFwNow').textContent = 'v' + d.fw;
     $('otaCheckState').textContent = d.update_available
@@ -396,6 +466,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
         $('wxPort').value = d.wx_port || 8088;
         $('wxPath').value = d.wx_path || '/api/v1/airquality';
         $('wxInterval').value = d.wx_interval || 60;
+        $('tuyaEnabled').checked = !!d.tuya_enabled;
+        $('tuyaBroker').value = d.tuya_broker || 'm1.tuyaus.com';
+        $('tuyaDevId').value = d.tuya_dev_id || '';
+        $('tuyaProp').value = d.tuya_prop || 'pm25_value';
+        $('tuyaInterval').value = d.tuya_interval || 60;
         formLoaded = true;
       }
     } catch(e) {}
@@ -466,6 +541,29 @@ button:disabled{opacity:.5;cursor:not-allowed}
   $('btnPushNow').addEventListener('click', async () => {
     const r = await apiPost('/api/push', {});
     showMsg($('wxMsg'), r.data.message || r.data.error || 'OK', r.ok);
+    refreshStatus();
+  });
+
+  $('tuyaForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await apiPost('/api/tuya', {
+      enabled: $('tuyaEnabled').checked ? '1' : '0',
+      broker: $('tuyaBroker').value,
+      device_id: $('tuyaDevId').value,
+      device_secret: $('tuyaSecret').value,
+      prop_code: $('tuyaProp').value,
+      interval: $('tuyaInterval').value
+    });
+    showMsg($('tuyaMsg'), r.data.message || r.data.error || 'OK', r.ok);
+    if (r.ok) {
+      $('tuyaSecret').value = '';
+      refreshStatus();
+    }
+  });
+
+  $('btnTuyaPush').addEventListener('click', async () => {
+    const r = await apiPost('/api/tuya_push', {});
+    showMsg($('tuyaMsg'), r.data.message || r.data.error || 'OK', r.ok);
     refreshStatus();
   });
 

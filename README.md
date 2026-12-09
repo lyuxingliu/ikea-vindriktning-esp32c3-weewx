@@ -20,6 +20,7 @@
 - **保留原廠正面三色燈號**：ESP32-C3 僅需 3 條線（`+5V`、`GND`、`REST`）唯讀監聽 PM1006，完全不改動 IKEA 原廠 LED 線路。
 - **資訊安全強化**：PBKDF2-HMAC-SHA256 密碼雜湊、固定時間比對、`HttpOnly; SameSite=Strict` Session Cookie、CSRF Token 防護、登入失敗鎖定、嚴格輸入驗證與 CSP 標頭。詳見 [資安檢查報告](docs/SECURITY_AUDIT.md)。
 - **WeeWX 原生整合**：透過 `VindriktningService`（`StdService`）將 `pm2_5` 直接寫入 WeeWX LOOP/ARCHIVE 封包與資料庫（支援 SQLite 與 MySQL，以及 Seasons / Belchertown 佈景主題）。
+- **塗鴉雲端原生整合（TuyaLink）**：內建 **MQTT over TLS (Port 8883)** 長連線（使用 ESP-IDF 內建憑證套件驗證與 HMAC-SHA256 動態簽章），可直接上報即時 PM2.5 至 **塗鴉智能（Tuya Smart）／Smart Life App** 與智慧場景聯動。詳見 [塗鴉雲端設定指南](docs/TUYA_SETUP.md)。
 
 ---
 
@@ -30,6 +31,7 @@
 ├── docs/
 │   ├── wiring-diagram.svg          # SuperMini ESP32-C3 ↔ VINDRIKTNING 接線圖
 │   ├── WIRING.md                   # 詳細接線與安全說明
+│   ├── TUYA_SETUP.md               # 塗鴉雲端 (TuyaLink) 申請與 App 綁定指南
 │   └── SECURITY_AUDIT.md           # ESP32-C3 韌體資訊安全檢查報告
 ├── firmware/
 │   ├── vindriktning_weewx/         # Arduino ESP32-C3 韌體原始碼與 partitions.csv

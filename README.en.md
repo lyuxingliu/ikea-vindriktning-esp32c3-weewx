@@ -21,6 +21,7 @@ Read real-time PM2.5 air quality measurements from an **IKEA E2104 VINDRIKTNING*
   - Automatically checks GitHub Releases every 6 hours; when a newer version is found, displays a **One-Click Update (GitHub)** button with a live **0% → 100%** progress bar, plus manual `.ino.bin` upload.
 - **Security Hardening**: Salted PBKDF2-HMAC-SHA256 password hashing, constant-time comparison, `HttpOnly; SameSite=Strict` session cookies, CSRF token enforcement, login brute-force lockout, CSP headers, and strict OTA URL/magic-byte validation. See [Security Audit](docs/SECURITY_AUDIT.md).
 - **Native WeeWX Integration (Multi-Sensor Ready)**: `VindriktningService` (`StdService`) supports WeeWX 4 & 5, SQLite & MySQL, Seasons & Belchertown skins, and multiple VINDRIKTNING sensors via `device_id` mapping.
+- **Native Tuya Cloud Integration (TuyaLink)**: Built-in persistent **MQTT over TLS (Port 8883)** client with ESP-IDF CRT bundle verification, NTP sync, and HMAC-SHA256 authentication to report PM2.5 directly to the **Tuya Smart / Smart Life App** for live display and smart-home automations. See [Tuya Setup Guide](docs/TUYA_SETUP.md).
 
 ---
 
@@ -33,6 +34,7 @@ Read real-time PM2.5 air quality measurements from an **IKEA E2104 VINDRIKTNING*
 ├── docs/
 │   ├── wiring-diagram.svg          # 3-wire SuperMini ESP32-C3 <-> VINDRIKTNING diagram
 │   ├── WIRING.md                   # Detailed wiring & safety guide
+│   ├── TUYA_SETUP.md               # TuyaLink cloud setup & App pairing guide
 │   └── SECURITY_AUDIT.md           # Firmware & WeeWX security audit report
 ├── firmware/
 │   ├── vindriktning_weewx/         # Arduino ESP32-C3 source & 1.9MB dual-OTA partitions.csv

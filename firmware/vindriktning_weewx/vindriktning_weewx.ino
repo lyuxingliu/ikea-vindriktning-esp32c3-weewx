@@ -23,10 +23,12 @@
 #include <Preferences.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <time.h>
 
 #include "config.h"
 #include "pm1006.h"
 #include "security.h"
+#include "tuya_mqtt.h"
 #include "web_ui.h"
 
 // ============================================================================
@@ -35,6 +37,7 @@
 Preferences prefs;
 PM1006Sensor sensor;
 Security::AuthManager auth;
+TuyaMqttClient tuyaClient;
 WebServer server(WEB_SERVER_PORT);
 DNSServer dnsServer;
 
@@ -46,12 +49,19 @@ struct DeviceConfig {
   char     weewxPath[129]   = {0};
   char     weewxToken[129]  = {0};
   uint32_t pushIntervalSec  = DEFAULT_PUSH_INTERVAL;
+  bool     tuyaEnabled      = false;
+  char     tuyaBroker[129]  = {0};
+  char     tuyaDeviceId[65] = {0};
+  char     tuyaSecret[65]   = {0};
+  char     tuyaPropCode[65] = {0};
+  uint32_t tuyaIntervalSec  = DEFAULT_TUYA_INTERVAL;
 } cfg;
 
 char apSsid[33] = {0};
 char deviceHostname[33] = {0};
 bool apModeActive = false;
 bool mdnsStarted = false;
+bool ntpStarted = false;
 
 unsigned long lastPushMs = 0;
 unsigned long lastWifiRetryMs = 0;
@@ -231,6 +241,15 @@ bool checkForFirmwareUpdate(String& outMsg) {
 // ============================================================================
 // Configuration Persistence (NVS)
 // ============================================================================
+void applyTuyaConfig() {
+  tuyaClient.configure(cfg.tuyaEnabled,
+                       cfg.tuyaBroker,
+                       cfg.tuyaDeviceId,
+                       cfg.tuyaSecret,
+                       cfg.tuyaPropCode,
+                       cfg.tuyaIntervalSec);
+}
+
 void loadConfig() {
   strlcpy(cfg.wifiSsid,  prefs.getString("wifi_ssid", "").c_str(), sizeof(cfg.wifiSsid));
   strlcpy(cfg.wifiPass,  prefs.getString("wifi_pass", "").c_str(), sizeof(cfg.wifiPass));
@@ -246,6 +265,24 @@ void loadConfig() {
   if (cfg.weewxPort == 0) {
     cfg.weewxPort = DEFAULT_WEEWX_PORT;
   }
+
+  cfg.tuyaEnabled = prefs.getBool("tuya_en", false);
+  strlcpy(cfg.tuyaBroker, prefs.getString("tuya_host", DEFAULT_TUYA_BROKER).c_str(), sizeof(cfg.tuyaBroker));
+  strlcpy(cfg.tuyaDeviceId, prefs.getString("tuya_id", "").c_str(), sizeof(cfg.tuyaDeviceId));
+  strlcpy(cfg.tuyaSecret, prefs.getString("tuya_sec", "").c_str(), sizeof(cfg.tuyaSecret));
+  strlcpy(cfg.tuyaPropCode, prefs.getString("tuya_prop", DEFAULT_TUYA_PROP).c_str(), sizeof(cfg.tuyaPropCode));
+  cfg.tuyaIntervalSec = prefs.getUInt("tuya_int", DEFAULT_TUYA_INTERVAL);
+
+  if (cfg.tuyaIntervalSec < MIN_PUSH_INTERVAL || cfg.tuyaIntervalSec > MAX_PUSH_INTERVAL) {
+    cfg.tuyaIntervalSec = DEFAULT_TUYA_INTERVAL;
+  }
+  if (strlen(cfg.tuyaBroker) == 0) {
+    strlcpy(cfg.tuyaBroker, DEFAULT_TUYA_BROKER, sizeof(cfg.tuyaBroker));
+  }
+  if (strlen(cfg.tuyaPropCode) == 0) {
+    strlcpy(cfg.tuyaPropCode, DEFAULT_TUYA_PROP, sizeof(cfg.tuyaPropCode));
+  }
+  applyTuyaConfig();
 }
 
 void buildDeviceIds() {
@@ -302,6 +339,10 @@ void onWifiConnected() {
       MDNS.addService("http", "tcp", WEB_SERVER_PORT);
       mdnsStarted = true;
     }
+  }
+  if (!ntpStarted) {
+    configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+    ntpStarted = true;
   }
   stopApMode();
   setStatusLed(false);
@@ -477,7 +518,7 @@ void handleStatus() {
 
   bool wifiConn = (WiFi.status() == WL_CONNECTED);
   String out;
-  out.reserve(640);
+  out.reserve(960);
   out += "{";
   out += "\"ok\":true,";
   out += "\"csrf\":\"" + String(auth.getCsrfToken()) + "\",";
@@ -503,6 +544,15 @@ void handleStatus() {
   out += "\"wx_interval\":" + String(cfg.pushIntervalSec) + ",";
   out += "\"weewx_code\":\"" + lastWeewxCode + "\",";
   out += "\"weewx_http\":" + String(lastWeewxHttp) + ",";
+  out += "\"tuya_enabled\":" + String(cfg.tuyaEnabled ? "true" : "false") + ",";
+  out += "\"tuya_broker\":\"" + Security::jsonEscape(cfg.tuyaBroker) + "\",";
+  out += "\"tuya_dev_id\":\"" + Security::jsonEscape(cfg.tuyaDeviceId) + "\",";
+  out += "\"tuya_has_secret\":" + String(strlen(cfg.tuyaSecret) > 0 ? "true" : "false") + ",";
+  out += "\"tuya_prop\":\"" + Security::jsonEscape(cfg.tuyaPropCode) + "\",";
+  out += "\"tuya_interval\":" + String(cfg.tuyaIntervalSec) + ",";
+  out += "\"tuya_connected\":" + String(tuyaClient.isConnected() ? "true" : "false") + ",";
+  out += "\"tuya_status\":\"" + Security::jsonEscape(tuyaClient.getStatusCode()) + "\",";
+  out += "\"tuya_detail\":" + String(tuyaClient.getDetailCode()) + ",";
   out += "\"fw\":\"" + String(FIRMWARE_VERSION) + "\",";
   out += "\"latest_fw\":\"" + Security::jsonEscape(latestFirmwareVer) + "\",";
   out += "\"update_available\":" + String(updateAvailable ? "true" : "false") + ",";
@@ -615,6 +665,81 @@ void handlePushNow() {
   bool ok = pushToWeewx(msg);
   String resp = String("{\"ok\":") + (ok ? "true" : "false") +
                 ",\"message\":\"推送結果: " + Security::jsonEscape(msg) + "\"}";
+  sendJson(ok ? 200 : 502, resp);
+}
+
+void handleSaveTuya() {
+  if (!requireAuth(true)) return;
+  String enStr    = server.arg("enabled");
+  String broker   = server.arg("broker");
+  String devId    = server.arg("device_id");
+  String secret   = server.arg("device_secret");
+  String propCode = server.arg("prop_code");
+  long interval   = server.arg("interval").toInt();
+
+  broker.trim();
+  devId.trim();
+  secret.trim();
+  propCode.trim();
+
+  bool enabled = (enStr == "1" || enStr == "true" || enStr == "on");
+
+  if (!Security::isValidHost(broker)) {
+    sendJson(400, "{\"ok\":false,\"error\":\"Tuya MQTT Broker 網域格式不合法\"}");
+    return;
+  }
+  if ((enabled || devId.length() > 0) && !Security::isValidTuyaId(devId, 64)) {
+    sendJson(400, "{\"ok\":false,\"error\":\"Device ID 格式不合法（僅允許英數字、底線與連字號）\"}");
+    return;
+  }
+  if (secret.length() > 0 && !Security::isValidSecret(secret, 64)) {
+    sendJson(400, "{\"ok\":false,\"error\":\"Device Secret 格式不合法\"}");
+    return;
+  }
+  if (enabled && secret.length() == 0 && strlen(cfg.tuyaSecret) == 0) {
+    sendJson(400, "{\"ok\":false,\"error\":\"啟用 Tuya 上報時須填寫 Device Secret\"}");
+    return;
+  }
+  if (!Security::isValidPropertyCode(propCode, 64)) {
+    sendJson(400, "{\"ok\":false,\"error\":\"屬性識別碼格式不合法（僅允許英數字與底線）\"}");
+    return;
+  }
+  if (interval < static_cast<long>(MIN_PUSH_INTERVAL) ||
+      interval > static_cast<long>(MAX_PUSH_INTERVAL)) {
+    sendJson(400, "{\"ok\":false,\"error\":\"上報間隔須介於 10 到 3600 秒\"}");
+    return;
+  }
+
+  cfg.tuyaEnabled = enabled;
+  strlcpy(cfg.tuyaBroker, broker.c_str(), sizeof(cfg.tuyaBroker));
+  strlcpy(cfg.tuyaDeviceId, devId.c_str(), sizeof(cfg.tuyaDeviceId));
+  strlcpy(cfg.tuyaPropCode, propCode.c_str(), sizeof(cfg.tuyaPropCode));
+  cfg.tuyaIntervalSec = static_cast<uint32_t>(interval);
+
+  prefs.putBool("tuya_en", cfg.tuyaEnabled);
+  prefs.putString("tuya_host", cfg.tuyaBroker);
+  prefs.putString("tuya_id", cfg.tuyaDeviceId);
+  prefs.putString("tuya_prop", cfg.tuyaPropCode);
+  prefs.putUInt("tuya_int", cfg.tuyaIntervalSec);
+
+  if (secret.length() > 0) {
+    strlcpy(cfg.tuyaSecret, secret.c_str(), sizeof(cfg.tuyaSecret));
+    prefs.putString("tuya_sec", cfg.tuyaSecret);
+  }
+
+  applyTuyaConfig();
+  sendJson(200, "{\"ok\":true,\"message\":\"Tuya 設定已儲存\"}");
+}
+
+void handleTuyaPushNow() {
+  if (!requireAuth(true)) return;
+  String msg;
+  bool ok = tuyaClient.publishNow(WiFi.status() == WL_CONNECTED,
+                                  sensor.isValid(),
+                                  sensor.getAverage(),
+                                  msg);
+  String resp = String("{\"ok\":") + (ok ? "true" : "false") +
+                ",\"message\":\"" + Security::jsonEscape(msg) + "\"}";
   sendJson(ok ? 200 : 502, resp);
 }
 
@@ -818,6 +943,9 @@ void handleOtaGithub() {
   otaJobState = "running";
   otaJobMessage = "正在啟動線上更新...";
 
+  // Pause Tuya MQTT TLS session before OTA to maximize free heap for GitHub HTTPS download
+  tuyaClient.stop();
+
   BaseType_t created = xTaskCreate(otaGithubTask, "ota_gh", 8192, NULL, 1, NULL);
   if (created != pdPASS) {
     otaJobRunning = false;
@@ -955,6 +1083,8 @@ void setupWebServer() {
   server.on("/api/wifi", HTTP_POST, handleSaveWifi);
   server.on("/api/weewx", HTTP_POST, handleSaveWeewx);
   server.on("/api/push", HTTP_POST, handlePushNow);
+  server.on("/api/tuya", HTTP_POST, handleSaveTuya);
+  server.on("/api/tuya_push", HTTP_POST, handleTuyaPushNow);
   server.on("/api/check_update", HTTP_POST, handleCheckUpdate);
   server.on("/api/ota_github", HTTP_POST, handleOtaGithub);
   server.on("/api/ota_progress", HTTP_GET, handleOtaProgress);
@@ -1098,6 +1228,12 @@ void loop() {
       pushToWeewx(msg);
     }
   }
+
+  // 5b. Maintain TuyaLink MQTT TLS session & report PM2.5 periodically
+  tuyaClient.loop(WiFi.status() == WL_CONNECTED,
+                  sensor.isValid(),
+                  sensor.getAverage(),
+                  otaJobRunning);
 
   // 6. Periodic GitHub Release check (30s after first Wi-Fi connect, then every 6h)
   if (WiFi.status() == WL_CONNECTED) {

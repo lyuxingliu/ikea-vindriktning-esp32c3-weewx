@@ -88,6 +88,49 @@ inline bool hmacSha256Ctx(mbedtls_md_context_t* ctx,
   return ok;
 }
 
+// Standalone RFC 2104 HMAC-SHA256 -> 64-char lowercase hex (for TuyaLink MQTT auth)
+inline bool hmacSha256Hex(const char* key, const char* msg, char outHex[65]) {
+  if (!key || !msg || !outHex) return false;
+  const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!mdInfo) return false;
+
+  const size_t keyLen = strlen(key);
+  const uint8_t* keyBytes = reinterpret_cast<const uint8_t*>(key);
+  constexpr size_t BLOCK_SIZE = 64;
+  uint8_t kPad[BLOCK_SIZE] = {0};
+  if (keyLen > BLOCK_SIZE) {
+    if (mbedtls_md(mdInfo, keyBytes, keyLen, kPad) != 0) return false;
+  } else {
+    memcpy(kPad, keyBytes, keyLen);
+  }
+
+  uint8_t iPad[BLOCK_SIZE];
+  uint8_t oPad[BLOCK_SIZE];
+  for (size_t i = 0; i < BLOCK_SIZE; i++) {
+    iPad[i] = kPad[i] ^ 0x36;
+    oPad[i] = kPad[i] ^ 0x5C;
+  }
+  memset(kPad, 0, sizeof(kPad));
+
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  bool ok = false;
+  uint8_t digest[32] = {0};
+  if (mbedtls_md_setup(&ctx, mdInfo, 0) == 0) {
+    ok = hmacSha256Ctx(&ctx, iPad, oPad,
+                       reinterpret_cast<const uint8_t*>(msg), strlen(msg),
+                       digest);
+  }
+  mbedtls_md_free(&ctx);
+  if (ok) {
+    bytesToHex(digest, sizeof(digest), outHex);
+  }
+  memset(digest, 0, sizeof(digest));
+  memset(iPad, 0, sizeof(iPad));
+  memset(oPad, 0, sizeof(oPad));
+  return ok;
+}
+
 // RFC 2898 PBKDF2-HMAC-SHA256 (compatible with ESP32 Arduino Core 2.x / 3.x / 4.x)
 inline bool derivePasswordHash(const char* password,
                                const uint8_t* salt,
@@ -200,6 +243,44 @@ inline bool isValidUrlPath(const String& path) {
               (c >= '0' && c <= '9') ||
               c == '/' || c == '-' || c == '_' || c == '.';
     if (!ok) return false;
+  }
+  return true;
+}
+
+inline bool isValidTuyaId(const String& s, size_t maxLen = 64) {
+  size_t len = s.length();
+  if (len == 0 || len > maxLen) return false;
+  for (size_t i = 0; i < len; i++) {
+    char c = s.charAt(i);
+    bool ok = (c >= 'a' && c <= 'z') ||
+              (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') ||
+              c == '_' || c == '-';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+inline bool isValidPropertyCode(const String& s, size_t maxLen = 64) {
+  size_t len = s.length();
+  if (len == 0 || len > maxLen) return false;
+  for (size_t i = 0; i < len; i++) {
+    char c = s.charAt(i);
+    bool ok = (c >= 'a' && c <= 'z') ||
+              (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') ||
+              c == '_';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+inline bool isValidSecret(const String& s, size_t maxLen = 64) {
+  size_t len = s.length();
+  if (len == 0 || len > maxLen) return false;
+  for (size_t i = 0; i < len; i++) {
+    uint8_t c = static_cast<uint8_t>(s.charAt(i));
+    if (c < 0x21 || c > 0x7E) return false;
   }
   return true;
 }
