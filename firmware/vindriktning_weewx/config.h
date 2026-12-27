@@ -65,6 +65,12 @@ constexpr unsigned long SENSOR_STALE_MS      = 60UL * 1000UL;
 constexpr unsigned long WIFI_CONNECT_TIMEOUT = 15UL * 1000UL;
 constexpr unsigned long WIFI_OFFLINE_AP_MS   = 60UL * 1000UL;  // Re-open SoftAP after 1 min offline
 constexpr unsigned long WIFI_RETRY_INTERVAL  = 20UL * 1000UL;  // Non-blocking STA retry interval
+constexpr unsigned long WIFI_TX_CHECK_INTERVAL_MS = 30UL * 1000UL; // Adaptive TX power check every 30s
+constexpr int           WIFI_RSSI_STEP_DOWN_DBM   = -58;           // Strong RSSI -> step down TX power
+constexpr int           WIFI_RSSI_STEP_UP_DBM     = -72;           // Weak RSSI   -> step up TX power
+constexpr uint32_t      CPU_FREQ_NORMAL_MHZ       = 80;            // 80 MHz in normal operation
+constexpr uint32_t      CPU_FREQ_OTA_MHZ          = 160;           // 160 MHz temporarily during OTA
+constexpr uint32_t      LOOP_IDLE_DELAY_MS        = 20;            // Idle yield for CPU WFI + Modem Sleep
 constexpr uint16_t    WEB_SERVER_PORT        = 80;
 constexpr uint16_t    DNS_PORT               = 53;
 
@@ -79,7 +85,7 @@ constexpr unsigned long TUYA_RECONNECT_MS    = 15UL * 1000UL;
 constexpr long        MIN_VALID_EPOCH        = 1700000000L;
 
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.5.1";
+constexpr const char* FIRMWARE_VERSION       = "1.5.2";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr const char* GITHUB_DOWNLOAD_PREFIX = "https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/download/";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours

@@ -68,7 +68,22 @@ float lastWeewxReportedPm25 = -1.0f;
 bool weewxHasReported = false;
 unsigned long lastWifiRetryMs = 0;
 unsigned long wifiDisconnectedSinceMs = 0;
+unsigned long lastWifiTxCheckMs = 0;
 unsigned long lastLedToggleMs = 0;
+
+// Ordered adaptive Wi-Fi TX power steps (2 dBm .. 15 dBm; avoids 19.5 dBm 100% power)
+static constexpr wifi_power_t WIFI_TX_LEVELS[] = {
+  WIFI_POWER_2dBm,
+  WIFI_POWER_5dBm,
+  WIFI_POWER_7dBm,
+  WIFI_POWER_8_5dBm,
+  WIFI_POWER_11dBm,
+  WIFI_POWER_13dBm,
+  WIFI_POWER_15dBm
+};
+static constexpr size_t WIFI_TX_LEVEL_COUNT = sizeof(WIFI_TX_LEVELS) / sizeof(WIFI_TX_LEVELS[0]);
+static constexpr size_t WIFI_TX_DEFAULT_IDX = 4;  // 11 dBm safe connect default
+size_t currentWifiTxIdx = WIFI_TX_DEFAULT_IDX;
 unsigned long lastUpdateCheckMs = 0;
 bool initialUpdateCheckDone = false;
 bool ledState = false;
@@ -295,13 +310,46 @@ void buildDeviceIds() {
 }
 
 // ============================================================================
-// Wi-Fi Management (STA + Fallback SoftAP with Captive Portal)
+// Wi-Fi Management (STA + Fallback SoftAP + Adaptive TX Power & Modem Sleep)
 // ============================================================================
+float getCurrentTxPowerDbm() {
+  return static_cast<float>(WIFI_TX_LEVELS[currentWifiTxIdx]) * 0.25f;
+}
+
+void applyWifiTxPower(size_t idx) {
+  if (idx >= WIFI_TX_LEVEL_COUNT) idx = WIFI_TX_DEFAULT_IDX;
+  currentWifiTxIdx = idx;
+  WiFi.setTxPower(WIFI_TX_LEVELS[currentWifiTxIdx]);
+}
+
+void updateAdaptiveWifiTxPower(unsigned long now) {
+  if (WiFi.status() != WL_CONNECTED || apModeActive || otaJobRunning) return;
+  if (now - lastWifiTxCheckMs < WIFI_TX_CHECK_INTERVAL_MS) return;
+  lastWifiTxCheckMs = now;
+
+  int rssi = WiFi.RSSI();
+  if (rssi == 0 || rssi < -120) return;
+
+  size_t nextIdx = currentWifiTxIdx;
+  if (rssi > WIFI_RSSI_STEP_DOWN_DBM && currentWifiTxIdx > 0) {
+    nextIdx = currentWifiTxIdx - 1;
+  } else if (rssi < WIFI_RSSI_STEP_UP_DBM && (currentWifiTxIdx + 1) < WIFI_TX_LEVEL_COUNT) {
+    nextIdx = currentWifiTxIdx + 1;
+  }
+
+  if (nextIdx != currentWifiTxIdx) {
+    applyWifiTxPower(nextIdx);
+    Serial.printf("[WiFi] Adaptive TX power: RSSI=%d dBm -> %.1f dBm\n",
+                  rssi, getCurrentTxPowerDbm());
+  }
+}
+
 void startApMode() {
   if (apModeActive) return;
   WiFi.mode(WIFI_AP_STA);
+  WiFi.setSleep(WIFI_PS_NONE);
   // Balanced TX power for SuperMini ESP32-C3 (stable RF without 19.5 dBm brownout)
-  WiFi.setTxPower(WIFI_POWER_11dBm);
+  applyWifiTxPower(WIFI_TX_DEFAULT_IDX);
   bool apOk = WiFi.softAP(apSsid, AP_DEFAULT_PASS, 1, 0, 4);
   delay(200);
   dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
@@ -315,7 +363,7 @@ void stopApMode() {
   dnsServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_11dBm);
+  applyWifiTxPower(currentWifiTxIdx);
   apModeActive = false;
   Serial.println("[WiFi] SoftAP stopped (STA connected).");
 }
@@ -326,8 +374,8 @@ void beginWifiStaAttempt() {
   WiFi.persistent(false);
   WiFi.mode(apModeActive ? WIFI_AP_STA : WIFI_STA);
   WiFi.setHostname(deviceHostname);
-  WiFi.setTxPower(WIFI_POWER_11dBm);
-  WiFi.setSleep(false);
+  applyWifiTxPower(WIFI_TX_DEFAULT_IDX);
+  WiFi.setSleep(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);
   WiFi.disconnect(false);
   delay(50);
@@ -347,9 +395,13 @@ void onWifiConnected() {
     ntpStarted = true;
   }
   stopApMode();
+  // Enable Wi-Fi Modem Sleep (DTIM) in STA mode to reduce power consumption
+  WiFi.setSleep(WIFI_PS_MIN_MODEM);
+  applyWifiTxPower(currentWifiTxIdx);
+  lastWifiTxCheckMs = millis();
   setStatusLed(false);
-  Serial.printf("[WiFi] Connected! Hostname=%s IP=%s RSSI=%d dBm\n",
-                deviceHostname, WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  Serial.printf("[WiFi] Connected! Hostname=%s IP=%s RSSI=%d dBm TX=%.1f dBm (Modem Sleep ON)\n",
+                deviceHostname, WiFi.localIP().toString().c_str(), WiFi.RSSI(), getCurrentTxPowerDbm());
 }
 
 bool connectWifiSta(unsigned long timeoutMs = WIFI_CONNECT_TIMEOUT) {
@@ -536,6 +588,8 @@ void handleStatus() {
   out += "\"wifi_ssid\":\"" + Security::jsonEscape(wifiConn ? WiFi.SSID() : "") + "\",";
   out += "\"ip\":\"" + Security::jsonEscape(wifiConn ? WiFi.localIP().toString() : "") + "\",";
   out += "\"rssi\":" + String(wifiConn ? WiFi.RSSI() : 0) + ",";
+  out += "\"tx_power_dbm\":" + String(getCurrentTxPowerDbm(), 1) + ",";
+  out += "\"cpu_mhz\":" + String(getCpuFrequencyMhz()) + ",";
   out += "\"ap_ssid\":\"" + Security::jsonEscape(apSsid) + "\",";
   out += "\"hostname\":\"" + Security::jsonEscape(deviceHostname) + "\",";
   out += "\"ap_ip\":\"" + Security::jsonEscape(WiFi.softAPIP().toString()) + "\",";
@@ -945,12 +999,16 @@ void handleOtaGithub() {
   otaJobState = "running";
   otaJobMessage = "正在啟動線上更新...";
 
-  // Pause Tuya MQTT TLS session before OTA to maximize free heap for GitHub HTTPS download
+  // Pause Tuya MQTT TLS session and boost CPU/Wi-Fi temporarily during GitHub OTA download
   tuyaClient.stop();
+  setCpuFrequencyMhz(CPU_FREQ_OTA_MHZ);
+  WiFi.setSleep(WIFI_PS_NONE);
 
   BaseType_t created = xTaskCreate(otaGithubTask, "ota_gh", 8192, NULL, 1, NULL);
   if (created != pdPASS) {
     otaJobRunning = false;
+    setCpuFrequencyMhz(CPU_FREQ_NORMAL_MHZ);
+    if (WiFi.status() == WL_CONNECTED && !apModeActive) WiFi.setSleep(WIFI_PS_MIN_MODEM);
     otaJobState = "error";
     otaJobMessage = "系統記憶體不足，無法啟動更新工作";
     sendJson(500, "{\"ok\":false,\"error\":\"無法啟動背景更新工作\"}");
@@ -1141,6 +1199,8 @@ void pollResetButton() {
 // ============================================================================
 void setup() {
   Serial.begin(115200);
+  // Lower CPU clock from 160 MHz to 80 MHz for lower power & heat (Wi-Fi/TLS/UART remain stable)
+  setCpuFrequencyMhz(CPU_FREQ_NORMAL_MHZ);
   // Wait for VINDRIKTNING +5V rail & PM1006 fan inrush to stabilize on cold power-up
   delay(1200);
   Serial.println("\n=== IKEA VINDRIKTNING ESP32-C3 WeeWX Bridge ===");
@@ -1169,8 +1229,8 @@ void setup() {
   // Initialize Wi-Fi cleanly in STA mode (no redundant AP_STA -> STA switch on boot)
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_11dBm);
-  WiFi.setSleep(false);
+  applyWifiTxPower(WIFI_TX_DEFAULT_IDX);
+  WiFi.setSleep(WIFI_PS_NONE);
   buildDeviceIds();
   WiFi.setHostname(deviceHostname);
   connectWifiSta();
@@ -1222,6 +1282,17 @@ void loop() {
     }
   }
 
+  // 4b. Periodically adjust Wi-Fi TX power based on RSSI (keep stable without 100% power)
+  updateAdaptiveWifiTxPower(now);
+
+  // 4c. Restore normal low-power clock/modem sleep if an OTA job ended with an error
+  if (!otaJobRunning && !otaStarted && getCpuFrequencyMhz() != CPU_FREQ_NORMAL_MHZ) {
+    setCpuFrequencyMhz(CPU_FREQ_NORMAL_MHZ);
+    if (WiFi.status() == WL_CONNECTED && !apModeActive) {
+      WiFi.setSleep(WIFI_PS_MIN_MODEM);
+    }
+  }
+
   // 5. Periodically (or immediately on sudden PM2.5 change) push PM2.5 reading to WeeWX
   if (WiFi.status() == WL_CONNECTED && sensor.isValid()) {
     float curAvg = sensor.getAverage();
@@ -1258,4 +1329,9 @@ void loop() {
 
   // 7. Update VINDRIKTNING front LEDs (Normal: OFF, Offline: Blink Green, Update: Blink Yellow)
   updateIndicatorLeds(now);
+
+  // 8. Yield to FreeRTOS Idle Task (CPU WFI + Wi-Fi Modem Sleep) to reduce power draw
+  if (!otaJobRunning && !otaStarted && Serial1.available() == 0) {
+    delay(LOOP_IDLE_DELAY_MS);
+  }
 }
