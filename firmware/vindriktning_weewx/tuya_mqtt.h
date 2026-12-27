@@ -48,6 +48,7 @@ public:
       _lastAttemptMs = 0;
       _lastReportMs = 0;
       _reportedSinceConnect = false;
+      _lastReportedPm25 = -1;
       if (!_enabled) {
         setStatus("disabled", 0);
       } else if (!hasCredentials()) {
@@ -69,6 +70,7 @@ public:
     _connected = false;
     _needsCleanup = false;
     _reportedSinceConnect = false;
+    _lastReportedPm25 = -1;
     portEXIT_CRITICAL(&_mux);
   }
 
@@ -157,9 +159,16 @@ public:
       return;
     }
 
-    // Periodic PM2.5 property reporting when connected
+    // Periodic + fast-change PM2.5 property reporting when connected
     if (isConnected() && sensorValid) {
-      if (!_reportedSinceConnect || (nowMs - _lastReportMs >= _intervalSec * 1000UL)) {
+      int currentInt = static_cast<int>(lroundf(pm25Avg));
+      if (currentInt < 0) currentInt = 0;
+      bool intervalDue = !_reportedSinceConnect || (nowMs - _lastReportMs >= _intervalSec * 1000UL);
+      bool deltaDue = _reportedSinceConnect &&
+                      (_lastReportedPm25 >= 0) &&
+                      (abs(currentInt - _lastReportedPm25) >= PM25_CHANGE_THRESHOLD) &&
+                      (nowMs - _lastReportMs >= PM25_FAST_REPORT_MIN_MS);
+      if (intervalDue || deltaDue) {
         _lastReportMs = nowMs;
         String dummy;
         if (publishPm25(pm25Avg, dummy)) {
@@ -305,6 +314,7 @@ private:
       return false;
     }
 
+    _lastReportedPm25 = pm25Int;
     setStatus("ok", pm25Int);
     outMsg = String("已上報 ") + _propCode + "=" + pm25Int + " µg/m³";
     Serial.printf("[Tuya] Published (%d) %s -> %s\n", msgId, topic, payload);
@@ -408,5 +418,6 @@ private:
 
   unsigned long _lastAttemptMs = 0;
   unsigned long _lastReportMs = 0;
+  int      _lastReportedPm25 = -1;
   uint32_t _msgSeq = 0;
 };

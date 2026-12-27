@@ -58,7 +58,9 @@ constexpr size_t      MAX_PASSWORD_LEN       = 64;
 // ============================================================================
 // Sensor & Network Timing Constants
 // ============================================================================
-constexpr size_t      PM25_AVG_WINDOW        = 5;
+constexpr size_t      PM25_AVG_WINDOW        = 2;    // Fast 2-sample rolling average
+constexpr int         PM25_CHANGE_THRESHOLD  = 5;    // Immediate report if PM2.5 changes by >= 5 ug/m^3
+constexpr unsigned long PM25_FAST_REPORT_MIN_MS = 5000UL; // Min 5s cooldown between fast-change reports
 constexpr unsigned long SENSOR_STALE_MS      = 60UL * 1000UL;
 constexpr unsigned long WIFI_CONNECT_TIMEOUT = 15UL * 1000UL;
 constexpr unsigned long WIFI_OFFLINE_AP_MS   = 60UL * 1000UL;  // Re-open SoftAP after 1 min offline
@@ -77,7 +79,7 @@ constexpr unsigned long TUYA_RECONNECT_MS    = 15UL * 1000UL;
 constexpr long        MIN_VALID_EPOCH        = 1700000000L;
 
 // Firmware version & GitHub Release update check
-constexpr const char* FIRMWARE_VERSION       = "1.5.0";
+constexpr const char* FIRMWARE_VERSION       = "1.5.1";
 constexpr const char* GITHUB_RELEASE_API_URL = "https://api.github.com/repos/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/latest";
 constexpr const char* GITHUB_DOWNLOAD_PREFIX = "https://github.com/lyuxingliu/ikea-vindriktning-esp32c3-weewx/releases/download/";
 constexpr unsigned long UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // 6 hours

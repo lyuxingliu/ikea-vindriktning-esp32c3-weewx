@@ -64,6 +64,8 @@ bool mdnsStarted = false;
 bool ntpStarted = false;
 
 unsigned long lastPushMs = 0;
+float lastWeewxReportedPm25 = -1.0f;
+bool weewxHasReported = false;
 unsigned long lastWifiRetryMs = 0;
 unsigned long wifiDisconnectedSinceMs = 0;
 unsigned long lastLedToggleMs = 0;
@@ -1220,12 +1222,20 @@ void loop() {
     }
   }
 
-  // 5. Periodically push PM2.5 reading to WeeWX
+  // 5. Periodically (or immediately on sudden PM2.5 change) push PM2.5 reading to WeeWX
   if (WiFi.status() == WL_CONNECTED && sensor.isValid()) {
-    if (now - lastPushMs >= cfg.pushIntervalSec * 1000UL) {
+    float curAvg = sensor.getAverage();
+    bool intervalDue = !weewxHasReported || (now - lastPushMs >= cfg.pushIntervalSec * 1000UL);
+    bool deltaDue = weewxHasReported &&
+                    (fabsf(curAvg - lastWeewxReportedPm25) >= static_cast<float>(PM25_CHANGE_THRESHOLD)) &&
+                    (now - lastPushMs >= PM25_FAST_REPORT_MIN_MS);
+    if (intervalDue || deltaDue) {
       lastPushMs = now;
       String msg;
-      pushToWeewx(msg);
+      if (pushToWeewx(msg)) {
+        lastWeewxReportedPm25 = curAvg;
+        weewxHasReported = true;
+      }
     }
   }
 
